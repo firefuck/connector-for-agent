@@ -288,3 +288,35 @@ func TestTerminalResumeWhileRunningKeepsAgent(t *testing.T) {
 		t.Fatal("changing the auto-pause timer dropped the agent:", e)
 	}
 }
+
+func TestSecondInstanceDoesNotOverwriteSettings(t *testing.T) {
+	_, _, _, feed, _, config, done := startTerminal(t, LocalOptions{})
+	c, _ := ReadConfig(config)
+	client, _ := NewClient(c.Gateway, "", false)
+	in, _ := io.Pipe()
+	err := RunTerminalConnector(context.Background(), client, config, in, io.Discard, LocalOptions{Persistent: true, Remember: true, Control: "terminal"})
+	if err == nil || !strings.Contains(err.Error(), "already running") {
+		t.Fatal("second instance started:", err)
+	}
+	if saved, _ := ReadConfig(config); saved.Persistent || saved.Control != "" {
+		t.Fatalf("second instance overwrote the running one's settings: %+v", saved)
+	}
+	io.WriteString(feed, "q\n")
+	<-done
+}
+
+func TestHelperControlMessagesSurviveStatusBurst(t *testing.T) {
+	h := &NativeHelper{queue: make(chan any, 1), done: make(chan struct{})}
+	h.Status(ConnectorStatus{State: "idle"}) // queue now full
+	if h.Send(map[string]any{"op": "pause"}) {
+		t.Fatal("droppable send should not block or succeed on a full queue")
+	}
+	go func() { time.Sleep(100 * time.Millisecond); <-h.queue }()
+	if !h.SendWait(context.Background(), map[string]any{"op": "pause"}) {
+		t.Fatal("pause was dropped behind a status update")
+	}
+	close(h.done)
+	if h.SendWait(context.Background(), map[string]any{"op": "pause"}) {
+		t.Fatal("send succeeded to a stopped helper")
+	}
+}

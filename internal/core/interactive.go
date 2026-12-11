@@ -24,6 +24,10 @@ func RunInteractiveConnector(ctx context.Context, c *Client, config string, head
 type LocalOptions struct {
 	Persistent bool // hold agent leases until release or local Pause/Stop
 	Root       bool // allow system_exec_root through passwordless sudo
+	// Remember saves these choices (and Control) once this process holds the
+	// connector lock, so a second instance never overwrites a running one.
+	Remember bool
+	Control  string
 }
 
 // RunTerminalConnector replaces the local window with a text menu on the
@@ -91,6 +95,11 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 		return e
 	}
 	defer closeControl()
+	if opts.Remember {
+		if e = saveLocalOptions(config, opts); e != nil {
+			return e
+		}
+	}
 	o := ConnectorOptions{Session: session, Settings: NewLocalSettings(opts)}
 	if terminal {
 		check := func() (string, error) { return RootMethod(ctx) }
@@ -113,7 +122,7 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 				case <-ctx.Done():
 					return
 				case op := <-external:
-					if !helper.Send(map[string]any{"op": op}) {
+					if !helper.SendWait(ctx, map[string]any{"op": op}) && ctx.Err() == nil {
 						helper.Close()
 						return
 					}
@@ -170,5 +179,8 @@ func saveLocalOptions(config string, v LocalOptions) error {
 		return err
 	}
 	c.Persistent, c.Root = v.Persistent, v.Root
+	if v.Control != "" {
+		c.Control = v.Control
+	}
 	return SaveConfig(config, c)
 }

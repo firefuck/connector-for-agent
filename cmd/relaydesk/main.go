@@ -292,12 +292,8 @@ func wizard() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	cfg, changed := core.ChooseLocalSettings(reader, os.Stdout, cfg, core.DefaultWizardEnv(ctx, setupSudo))
-	if changed {
-		if e = core.SaveConfig(path, cfg); e != nil {
-			return e
-		}
-	}
-	opts := core.LocalOptions{Persistent: cfg.Persistent, Root: cfg.Root}
+	// Saved by the connector after it takes the lock, never by a second instance.
+	opts := core.LocalOptions{Persistent: cfg.Persistent, Root: cfg.Root, Remember: changed, Control: cfg.Control}
 	if cfg.Control == "terminal" {
 		return core.RunTerminalConnector(ctx, c, path, reader, os.Stdout, opts)
 	}

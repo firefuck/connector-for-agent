@@ -23,6 +23,7 @@ const (
 	// A persistent session is chosen by the PC operator. It ends on release,
 	// local Pause/Stop, a new local generation, policy change or revoke.
 	persistentLeaseDuration = 100 * 365 * 24 * time.Hour
+	helperSendTimeout       = 2 * time.Second
 	defaultActionTimeout    = 60 * time.Second
 	maxActionTimeout        = 300 * time.Second
 	maxAuthFailures         = 30

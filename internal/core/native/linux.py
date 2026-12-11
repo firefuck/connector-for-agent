@@ -95,7 +95,7 @@ class Portal:
             if actual != path: raise RuntimeError('Portal returned an unexpected request handle')
             until = time.monotonic() + 120
             while not event.wait(.1):
-                if self.cancel.is_set() or time.monotonic() > until:
+                if self.cancel.is_set() or not self.wanted() or time.monotonic() > until:
                     try: self.call('org.freedesktop.portal.Request', 'Close', '()', (), path)
                     except Exception: pass
                     raise RuntimeError('Sharing request cancelled or timed out')
@@ -105,9 +105,16 @@ class Portal:
             self.request_path = None
             self.bus.signal_unsubscribe(subscription)
 
-    def start(self):
+    # Window replaces this per Resume: False once a local Pause made that
+    # Resume obsolete. close() sets cancel, so start() must clear it; checking
+    # wanted() afterwards keeps a Pause that raced with the clear.
+    wanted = staticmethod(lambda: True)
+
+    def start(self, wanted=None):
         self.close()
+        if wanted is not None: self.wanted = wanted
         self.cancel.clear()
+        if not self.wanted(): raise RuntimeError('Paused locally before sharing started')
         token = 's' + secrets.token_hex(12)
         result = self.request(RD, 'CreateSession', '(a{sv})', [{'session_handle_token': GLib.Variant('s', token)}])
         self.session = result['session_handle']
@@ -313,7 +320,7 @@ class Window:
             try:
                 if WAYLAND:
                     if self.portal is None: self.portal=Portal(self.lost)
-                    self.portal.start()
+                    self.portal.start(lambda: self.generation==generation)
                 GLib.idle_add(self.resumed,generation)
             except Exception as e:
                 if self.portal: self.portal.close()

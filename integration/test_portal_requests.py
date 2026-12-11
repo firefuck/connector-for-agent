@@ -33,5 +33,22 @@ class RequestTest(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(RuntimeError,'denied or cancelled'):portal.request(module.RD,'CreateSession','(a{sv})',[{}])
             finally:self.bus.unregister_object(registration)
+    def test_pause_racing_resume_aborts_consent(self):
+        portal=module.Portal.__new__(module.Portal);portal.bus=self.bus;portal.cancel=threading.Event()
+        portal.closed_subscription=portal.pipeline=portal.fd=portal.session=portal.frame_id=None
+        with self.assertRaisesRegex(RuntimeError,'Paused locally'):portal.start(lambda:False)
+        xml='<node><interface name="org.freedesktop.portal.RemoteDesktop"><method name="CreateSession"><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method></interface><interface name="org.freedesktop.portal.Request"><method name="Close"/></interface></node>'
+        info=Gio.DBusNodeInfo.new_for_xml(xml)
+        def called(conn,sender,path,interface,method,params,invocation):
+            if method=='Close':invocation.return_value(None);return
+            options=params.unpack()[0]
+            invocation.return_value(GLib.Variant('(o)',('/org/freedesktop/portal/desktop/request/'+sender[1:].replace('.','_')+'/'+options['handle_token'],)))
+        registrations=[self.bus.register_object(module.PATH,info.interfaces[0],called,None,None)]
+        wanted=[True];portal.wanted=lambda:wanted[0]
+        threading.Timer(.3,lambda:wanted.__setitem__(0,False)).start()
+        try:
+            with self.assertRaisesRegex(RuntimeError,'cancelled or timed out'):portal.request(module.RD,'CreateSession','(a{sv})',[{}])
+        finally:
+            for r in registrations:self.bus.unregister_object(r)
 
 if __name__=='__main__':unittest.main()
