@@ -21,6 +21,11 @@ type ConnectorOptions struct {
 	Status       func(ConnectorStatus)
 	Execute      func(context.Context, Command) (any, error)
 	Capabilities func() []string
+	// Persistent asks the gateway to hold an agent lease until release or a
+	// local Pause/Stop instead of expiring after five idle minutes.
+	Persistent bool
+	// Root enables system_exec_root; RunLocal verifies it before starting.
+	Root bool
 }
 
 func RunConnector(ctx context.Context, c *Client) error {
@@ -36,6 +41,29 @@ func RunConnectorWithOptions(ctx context.Context, c *Client, o ConnectorOptions)
 	if o.Capabilities == nil {
 		o.Capabilities = Capabilities
 	}
+	execute, capabilities := o.Execute, o.Capabilities
+	o.Execute = func(work context.Context, cmd Command) (any, error) {
+		if cmd.Action == "system_exec_root" {
+			return executeRoot(work, o.Root, cmd)
+		}
+		data, err := execute(work, cmd)
+		if info, ok := data.(map[string]any); ok && cmd.Action == "system_info" && err == nil {
+			info["capabilities"] = o.Capabilities()
+			info["persistent_session"] = o.Persistent
+			info["root_exec"] = o.Root
+		}
+		return data, err
+	}
+	o.Capabilities = func() []string {
+		v := capabilities()
+		if o.Root {
+			v = append(v, "system_exec_root")
+		}
+		if o.Persistent {
+			v = append(v, "persistent_session")
+		}
+		return v
+	}
 	status := func(v ConnectorStatus) {
 		if o.Status != nil {
 			o.Status(v)
@@ -43,7 +71,7 @@ func RunConnectorWithOptions(ctx context.Context, c *Client, o ConnectorOptions)
 	}
 	body := func() map[string]any {
 		epoch, paused, _ := o.Session.Snapshot()
-		return map[string]any{"platform": runtime.GOOS, "capabilities": o.Capabilities(), "local_epoch": epoch, "paused": paused}
+		return map[string]any{"platform": runtime.GOOS, "capabilities": o.Capabilities(), "local_epoch": epoch, "paused": paused, "persistent": o.Persistent}
 	}
 	wait := func(d time.Duration) {
 		select {
@@ -137,6 +165,8 @@ func RunConnectorWithOptions(ctx context.Context, c *Client, o ConnectorOptions)
 			info.State = "viewing"
 		case poll.Action == "system_exec":
 			info.State = "shell"
+		case poll.Action == "system_exec_root":
+			info.State = "root_shell"
 		case strings.HasPrefix(poll.Action, "files_"):
 			info.State = "files"
 		case poll.Action == "system_info":

@@ -19,7 +19,7 @@ func Tools() []map[string]any {
 		required   []string
 	}{
 		{"devices_list", "List authorized devices. Last seen older than 10 seconds means offline.", nil, nil},
-		{"session_acquire", "Acquire exclusive five-minute device lease before control.", nil, []string{"device_id"}},
+		{"session_acquire", "Acquire exclusive device lease before control: five minutes renewed by each action, or held until release or local Pause/Stop when the PC operator enabled a persistent session.", nil, []string{"device_id"}},
 		{"session_release", "Release lease and cancel pending work.", nil, []string{"device_id"}},
 		{"system_info", "OS, user, session and backend capabilities.", nil, []string{"device_id"}},
 		{"desktop_screenshot", "Capture PNG: Windows/X11 desktop or the consented GNOME Wayland monitor. Includes frame metadata when available.", nil, []string{"device_id"}},
@@ -30,6 +30,7 @@ func Tools() []map[string]any {
 		{"desktop_key", "Press chord, e.g. ctrl+l, ctrl+shift+p, enter, alt+tab, win+r.", map[string]any{"key": str()}, []string{"device_id", "key"}},
 		{"browser_open", "Open an http/https URL in default browser.", map[string]any{"url": str()}, []string{"device_id", "url"}},
 		{"system_exec", "Execute shell command as connector user; capped output. Non-interactive, no PTY.", map[string]any{"command": str(), "cwd": str(), "timeout_seconds": num()}, []string{"device_id", "command"}},
+		{"system_exec_root", "Execute shell command as root via passwordless sudo (sudo -n). Works only when the local operator enabled root access on that PC; check system_info capabilities for system_exec_root. Non-interactive, no PTY.", map[string]any{"command": str(), "cwd": str(), "timeout_seconds": num()}, []string{"device_id", "command"}},
 		{"files_read", "Read file, max 4 MiB, returns base64.", map[string]any{"path": str()}, []string{"device_id", "path"}},
 		{"files_write", "Write base64 file content, max 4 MiB. Overwrites only when overwrite=true.", map[string]any{"path": str(), "base64": str(), "overwrite": map[string]any{"type": "boolean"}}, []string{"device_id", "path", "base64"}},
 		{"files_list", "List directory entries, maximum 2000.", map[string]any{"path": str()}, []string{"device_id", "path"}},

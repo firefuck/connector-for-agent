@@ -69,6 +69,11 @@ func (g *Gateway) CallContext(ctx context.Context, key, name string, args map[st
 			g.mu.Unlock()
 			return nil, errors.New("device offline")
 		}
+		if d.Persistent {
+			g.leases[id] = lease{ID: Secret()[:24], Owner: owner, Until: now.Add(persistentLeaseDuration)}
+			g.mu.Unlock()
+			return map[string]any{"persistent": true, "lease": "held until session_release or local Pause/Stop"}, nil
+		}
 		g.leases[id] = lease{ID: Secret()[:24], Owner: owner, Until: now.Add(defaultLeaseDuration)}
 		g.mu.Unlock()
 		return map[string]any{"lease_seconds": int(defaultLeaseDuration / time.Second)}, nil
@@ -117,6 +122,9 @@ func (g *Gateway) CallContext(ctx context.Context, key, name string, args map[st
 	until := now.Add(defaultLeaseDuration)
 	if completion := j.Deadline.Add(leaseCompletionGrace); completion.After(until) {
 		until = completion
+	}
+	if l.Until.After(until) {
+		until = l.Until
 	}
 	g.leases[id] = lease{ID: l.ID, Owner: owner, Until: until}
 	g.log("dispatch", owner, id, name)

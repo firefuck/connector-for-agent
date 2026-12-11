@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"relaydesk"
@@ -48,7 +49,7 @@ func mainRun() error {
 		fmt.Print(relaydesk.NoticeText(), relaydesk.LicenseText())
 		return nil
 	case "help", "--help", "-h":
-		fmt.Println(relaydesk.Name + ": gateway | pair | connector | control | doctor | admin | mcp | token | version | license\nRun a command with --help for flags. No arguments starts the pairing wizard.")
+		fmt.Println(relaydesk.Name + ": gateway | pair | connector | control | sudoers | doctor | admin | mcp | token | version | license\nRun a command with --help for flags. No arguments starts the pairing wizard.")
 		return nil
 	case "token":
 		fmt.Println(core.Secret())
@@ -59,6 +60,8 @@ func mainRun() error {
 	headless := f.Bool("headless", false, "Run without the local window (X11/shell testing only)")
 	autostart := f.Bool("autostart", false, "Respect a previous local Stop")
 	terminal := f.Bool("terminal", false, "Use a text menu in this terminal instead of the local window (X11/Windows)")
+	persistent := f.Bool("persistent", false, "Hold agent sessions until release or local Pause/Stop (default: saved wizard choice)")
+	root := f.Bool("root", false, "Allow system_exec_root via passwordless sudo, Linux only (default: saved wizard choice)")
 	gateway := f.String("gateway", os.Getenv("RELAYDESK_GATEWAY"), "Gateway URL")
 	wg := f.Bool("wireguard-http", os.Getenv("RELAYDESK_WIREGUARD_HTTP") == "1", "Allow HTTP over your WireGuard network")
 	config := f.String("config", core.DefaultConfig(), "Connector credential file")
@@ -73,7 +76,7 @@ func mainRun() error {
 	tools := f.String("tools", "*", "Comma-separated tool permissions; * = all, empty = none")
 	id := f.String("id", "", "Identity to revoke")
 	kind := f.String("kind", "", "device or agent")
-	op := f.String("op", "list", "Admin operation: list, pair, agent, permissions, revoke")
+	op := f.String("op", "list", "admin: list, pair, agent, permissions, revoke; control: pause, stop, status; sudoers: enable, disable, status")
 	if e := f.Parse(os.Args[2:]); e != nil {
 		return e
 	}
@@ -92,6 +95,16 @@ func mainRun() error {
 		if report.ExitCode != 0 {
 			return exitStatus(report.ExitCode)
 		}
+		return nil
+	case "sudoers":
+		if *op == "list" {
+			*op = "status"
+		}
+		result, e := core.ConfigureSudoers(*op, os.Getenv("SUDO_USER"))
+		if e != nil {
+			return e
+		}
+		fmt.Println(result)
 		return nil
 	case "control":
 		result, e := core.LocalControl(*config, *op)
@@ -163,6 +176,15 @@ func mainRun() error {
 		if e != nil {
 			return e
 		}
+		opts := core.LocalOptions{Persistent: cfg.Persistent, Root: cfg.Root}
+		f.Visit(func(v *flag.Flag) {
+			switch v.Name {
+			case "persistent":
+				opts.Persistent = *persistent
+			case "root":
+				opts.Root = *root
+			}
+		})
 		if *duration > 0 {
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithTimeout(ctx, *duration)
@@ -176,10 +198,10 @@ func mainRun() error {
 				return errors.New("--terminal needs an interactive terminal on stdin")
 			}
 			fmt.Fprintln(os.Stderr, "Connecting device:", cfg.ID, "— type q to stop, Ctrl+C to disconnect")
-			return core.RunTerminalConnector(ctx, c, *config, os.Stdin, os.Stdout)
+			return core.RunTerminalConnector(ctx, c, *config, os.Stdin, os.Stdout, opts)
 		}
 		fmt.Fprintln(os.Stderr, "Connecting device:", cfg.ID, "— Ctrl+C to disconnect")
-		return core.RunInteractiveConnector(ctx, c, *config, *headless, *autostart)
+		return core.RunInteractiveConnector(ctx, c, *config, *headless, *autostart, opts)
 	case "admin":
 		c, e := core.NewClient(strings.TrimRight(*gateway, "/"), os.Getenv("RELAYDESK_ADMIN_TOKEN"), *wg)
 		if e != nil {
@@ -251,5 +273,27 @@ func wizard() error {
 	fmt.Println("Config:", filepath.Clean(path))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return core.RunInteractiveConnector(ctx, c, path, false, false)
+	cfg, changed := core.ChooseLocalSettings(reader, os.Stdout, cfg, core.DefaultWizardEnv(ctx, setupSudo))
+	if changed {
+		if e = core.SaveConfig(path, cfg); e != nil {
+			return e
+		}
+	}
+	opts := core.LocalOptions{Persistent: cfg.Persistent, Root: cfg.Root}
+	if cfg.Control == "terminal" {
+		return core.RunTerminalConnector(ctx, c, path, reader, os.Stdout, opts)
+	}
+	return core.RunInteractiveConnector(ctx, c, path, false, false, opts)
+}
+
+// setupSudo re-runs this binary through sudo so the password prompt and the
+// sudoers change are visible to the operator in this terminal.
+func setupSudo() error {
+	exe, e := os.Executable()
+	if e != nil {
+		return e
+	}
+	cmd := exec.Command("sudo", exe, "sudoers", "--op", "enable")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
 }

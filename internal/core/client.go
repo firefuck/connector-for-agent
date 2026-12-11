@@ -97,6 +97,10 @@ type Config struct {
 	Token     string `json:"token"`
 	ID        string `json:"id"`
 	Wireguard bool   `json:"wireguard_http"`
+	// Local operator choices remembered by the wizard. Flags override them.
+	Control    string `json:"local_control,omitempty"` // "window" or "terminal"
+	Persistent bool   `json:"persistent_session,omitempty"`
+	Root       bool   `json:"root_exec,omitempty"`
 }
 
 func DefaultConfig() string {

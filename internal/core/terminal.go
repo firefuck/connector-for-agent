@@ -26,11 +26,22 @@ type terminalMenu struct {
 	session *LocalSession
 	last    ConnectorStatus
 	seen    bool
+	options string
 }
 
-func newTerminalMenu(out io.Writer, session *LocalSession) *terminalMenu {
-	m := &terminalMenu{out: out, session: session}
-	m.print(terminalMenuHelp + "Started PAUSED. Type r and Enter to allow agents.\n")
+func newTerminalMenu(out io.Writer, session *LocalSession, opts LocalOptions, rootMethod string) *terminalMenu {
+	persistent, root := "off (lease expires after 5 idle minutes)", "off"
+	if opts.Persistent {
+		persistent = "on (until agent release or your Pause/Stop)"
+	}
+	if opts.Root {
+		root = "on via sudo -n (passwordless)"
+		if rootMethod == "process" {
+			root = "on (connector already runs as root)"
+		}
+	}
+	m := &terminalMenu{out: out, session: session, options: "Persistent session: " + persistent + "\nRoot commands: " + root + "\n"}
+	m.print("%s%sStarted PAUSED. Type r and Enter to allow agents.\n", terminalMenuHelp, m.options)
 	return m
 }
 func (m *terminalMenu) print(format string, args ...any) {
@@ -76,7 +87,7 @@ func (m *terminalMenu) report() {
 	if seen {
 		gateway = describeStatus(last)
 	}
-	m.print("Local: %s | Gateway: %s\n", local, gateway)
+	m.print("Local: %s | Gateway: %s\n%s", local, gateway, m.options)
 }
 
 // Notify reports Pause/Stop requested through `relaydesk control`.
@@ -114,7 +125,7 @@ func (m *terminalMenu) Read(ctx context.Context, in io.Reader, action func(strin
 			action("stop")
 			return
 		case "h", "help", "?", "":
-			m.print(terminalMenuHelp)
+			m.print("%s", terminalMenuHelp)
 		default:
 			m.print("Unknown command. Type h for the menu.\n")
 		}

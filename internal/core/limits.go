@@ -20,10 +20,13 @@ const (
 	deviceOnlineWindow        = 10 * time.Second
 	defaultLeaseDuration      = 5 * time.Minute
 	leaseCompletionGrace      = time.Minute
-	defaultActionTimeout      = 60 * time.Second
-	maxActionTimeout          = 300 * time.Second
-	maxAuthFailures           = 30
-	authFailureWindow         = time.Minute
-	maxTrackedClients         = 4096
-	maxAuditBytes             = 8 << 20
+	// A persistent session is chosen by the PC operator. It ends on release,
+	// local Pause/Stop, a new local generation, policy change or revoke.
+	persistentLeaseDuration = 100 * 365 * 24 * time.Hour
+	defaultActionTimeout    = 60 * time.Second
+	maxActionTimeout        = 300 * time.Second
+	maxAuthFailures         = 30
+	authFailureWindow       = time.Minute
+	maxTrackedClients       = 4096
+	maxAuditBytes           = 8 << 20
 )

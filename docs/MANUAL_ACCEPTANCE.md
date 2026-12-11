@@ -184,6 +184,9 @@ mode itu. Jangan memakai mode tes tersebut untuk memenuhi acceptance kontrol lok
 | Pause file/input | Pause saat aksi antre/aktif | Aksi berikutnya ditolak; efek yang sudah terjadi tidak di-undo |
 | Offline Stop | Putuskan gateway, tekan Stop | Connector berhenti tanpa menunggu gateway; pairing tetap ada |
 | Autostart | Stop lalu jalankan `connector --autostart` | Tidak memulai ulang; start manual membuka window Pause lagi |
+| Wizard mode | Jalankan tanpa argumen, pilih 2, lalu start lagi dan tekan Enter | Menu terminal terbuka; start kedua memakai pilihan tersimpan |
+| Sesi permanen | `--persistent`; agent A acquire, tunggu >5 menit idle; agent B acquire | B tetap ditolak; setelah `p` lalu `r`, lease A hilang dan B dapat acquire |
+| Root sudo | `sudo relaydesk sudoers --op enable`, `--root`; `system_exec_root` `id -u` lalu Pause saat `sleep 60` | Output `0`; Pause menghentikan proses root; tanpa izin tool atau tanpa `--root` ditolak |
 | Menu terminal | `connector --terminal`; acquire sebelum `r`, lalu `r`, `p`, `s`, `q`; ulangi dengan menutup console | Awal Pause dan acquire ditolak; `r` mengizinkan lease baru; `p` membatalkan job; `q` menulis marker Stop; tutup console menghentikan connector tanpa marker. Windows: tidak ada Ctrl+Alt+P/takeover di mode ini |
 | Takeover Windows | Resume; gerakkan mouse/ketik fisik | Pause; injeksi agent sendiri tidak Pause; catat bila driver berbeda |
 | Shortcut | Uji kombinasi dari aplikasi lain | Pause bekerja atau kegagalan/conflict tercatat; fallback tombol tersedia |

@@ -5,6 +5,7 @@ import "time"
 type Device struct {
 	LocalEpoch   string    `json:"local_epoch,omitempty"`
 	Paused       bool      `json:"paused"`
+	Persistent   bool      `json:"persistent_session,omitempty"`
 	ID           string    `json:"id"`
 	Name         string    `json:"name"`
 	Key          string    `json:"key,omitempty"`

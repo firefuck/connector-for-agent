@@ -85,7 +85,7 @@ Agent tidak perlu plugin remote desktop terpisah jika host agent sudah mendukung
 | Area | Tersedia | Batas penting |
 | --- | --- | --- |
 | Dashboard web | Pairing, daftar PC/agent, izin tool, revoke, ringkasan lease, drawer desktop/HP | Mengelola akses; bukan viewer video remote desktop |
-| MCP | 15 tool, HTTP dan bridge stdio, cancellation | Telah diuji dengan SDK resmi lokal; belum dengan dua agent asli |
+| MCP | 16 tool, HTTP dan bridge stdio, cancellation | Telah diuji dengan SDK resmi lokal; belum dengan dua agent asli |
 | Linux X11 | Screenshot, mouse, keyboard/Unicode, browser, shell, file | GUI diuji di Xvfb + Tk; desktop fisik/multimonitor belum diuji |
 | GNOME Wayland | Helper RemoteDesktop/ScreenCast portal + PipeWire, screenshot/input pada satu monitor dengan consent | Baseline Ubuntu 22.04; uji protokol/capture terisolasi, belum acceptance GNOME asli |
 | Windows interaktif | Source backend PowerShell/.NET, binary x64 | Belum diuji pada Windows asli; jangan anggap dukungan semua aplikasi sudah tervalidasi |
@@ -288,7 +288,7 @@ Buat akses terpisah lewat **Tambah agent** untuk `agent-vps` dan `hermes`:
 | --- | --- |
 | Lihat layar dan info PC — default | Discovery, acquire/release sesi, system info, screenshot |
 | Kontrol desktop dan browser | Preset lihat + mouse/keyboard/pengetikan/scroll/buka browser |
-| Akses penuh | Semua tool, termasuk shell dan file |
+| Akses penuh | Semua tool, termasuk shell, file dan `system_exec_root` (root tetap harus diaktifkan operator di PC) |
 | Manual | Daftar nama tool eksplisit; kosong menolak semua; `*` memberi semua |
 
 Preset menentukan izin tool. Izin gateway tidak menggantikan consent desktop lokal; screenshot/input Wayland membutuhkan portal yang tersedia dan user menyetujui sharing.
@@ -348,9 +348,10 @@ Contoh alur: acquire → browser_open → screenshot → click/type/key → scre
 | `desktop_scroll` | Scroll bertanda: positif naik, negatif turun |
 | `browser_open` | Buka URL HTTP/HTTPS di browser default |
 | `system_exec` | Shell noninteraktif sebagai user connector |
+| `system_exec_root` | Shell noninteraktif sebagai root lewat `sudo -n` (Linux); hanya jika operator PC mengaktifkan root |
 | `files_read`, `files_write`, `files_list` | Baca/tulis base64 dan listing direktori |
 
-Satu PC hanya memiliki satu lease agent dan satu aksi in-flight. Dua agent boleh mengakses PC berbeda; jika ingin PC yang sama, agent kedua harus menunggu lease dilepas atau berakhir. Mengubah izin atau revoke membatalkan sesi terkait.
+Satu PC hanya memiliki satu lease agent dan satu aksi in-flight. Dua agent boleh mengakses PC berbeda; jika ingin PC yang sama, agent kedua harus menunggu lease dilepas atau berakhir. Bila operator PC mengaktifkan **sesi permanen**, lease tidak kedaluwarsa setelah 5 menit idle; ia bertahan sampai `session_release`, Pause/Stop lokal, restart connector, perubahan izin/revoke, atau restart gateway. Mengubah izin atau revoke membatalkan sesi terkait.
 
 **Jangan otomatis mengulang tindakan yang timeout atau kehilangan respons.** Klik, pengetikan, shell atau penulisan file mungkin sudah terjadi. Periksa keadaan terlebih dahulu. Cancellation berusaha menghentikan pekerjaan, tetapi tidak mengembalikan efek yang telah terjadi.
 
@@ -366,7 +367,7 @@ Contoh berikut dijalankan dari root repo pada Linux. Setelah DEB terpasang, `./d
 
 | Command | Fungsi |
 | --- | --- |
-| Tanpa argumen | Wizard pairing, kemudian connector |
+| Tanpa argumen | Wizard pairing, pilihan window/menu terminal, sesi permanen dan akses root, kemudian connector |
 | `gateway` | Server dashboard/admin/MCP |
 | `pair` | Pairing noninteraktif; tidak menjalankan connector sesudahnya |
 | `connector` | Menjalankan konfigurasi PC yang sudah tersimpan |
@@ -375,6 +376,7 @@ Contoh berikut dijalankan dari root repo pada Linux. Setelah DEB terpasang, `./d
 | `token` | Membuat secret acak |
 | `version`, `help`, `license` | Versi, bantuan dan lisensi tertanam |
 | `doctor` | Diagnosis read-only teks/JSON; tidak mengambil job/lease atau meminta consent |
+| `sudoers --op enable\|disable\|status` | Linux: pasang/hapus aturan sudo NOPASSWD untuk user desktop (dijalankan lewat `sudo`) |
 | `control --op pause\|stop\|status` | Kontrol lokal Linux melalui Unix socket privat; Resume tetap lewat window atau menu terminal |
 
 ```sh
@@ -389,12 +391,15 @@ Connector normal menampilkan window dan mulai Pause. Opsi `connector --headless`
 
 ### Menu terminal tanpa window
 
-Kalau tidak mau membuka window kontrol, jalankan connector dengan menu teks di terminal/console sesi desktop yang sama:
+Kalau tidak mau membuka window kontrol, pilih **2) terminal menu** di wizard (jalankan `relaydesk` tanpa argumen / double-click EXE), atau jalankan langsung di terminal/console sesi desktop yang sama:
 
 ```sh
 relaydesk connector --terminal
-# Windows: .elaydesk.exe connector --terminal
+relaydesk connector --terminal --persistent --root   # Linux, sesi permanen + root
+# Windows: .\relaydesk.exe connector --terminal --persistent
 ```
+
+Wizard menyimpan pilihan di file config. Start berikutnya cukup Enter untuk memakai pilihan yang sama, atau ketik `c` untuk mengubah. Flag `--persistent`/`--root` pada `connector` menimpa pilihan tersimpan (`--root=false` mematikan).
 
 | Ketik + Enter | Fungsi |
 | --- | --- |
@@ -405,6 +410,18 @@ relaydesk connector --terminal
 | `h` | Tampilkan menu |
 
 Menu mulai Pause dan mencetak baris status setiap kali status berubah. Resume tetap hanya dari keyboard lokal; tidak ada Resume lewat MCP, gateway atau `control`. Terminal tetap harus terbuka: menutup terminal/console menghentikan connector (tanpa marker Stop), Ctrl+C memutus koneksi. Frame guard screenshot-sebelum-input tetap berlaku. Batasan: stdin harus terminal interaktif, tidak bisa digabung dengan `--headless`/`--autostart`, dan **GNOME Wayland menolak mode ini** karena consent portal butuh window lokal. Di Windows, mode terminal tidak memasang shortcut Ctrl+Alt+P, hook takeover input fisik, maupun Pause otomatis saat lock/disconnect — itu fitur window WinForms; pakai `p` untuk Pause. Pada X11, connector tetap harus punya `DISPLAY` sesi desktop.
+
+**Sesi permanen** (`--persistent` atau jawaban wizard): agent yang sudah acquire memegang PC sampai ia `session_release` atau operator menekan `p`/`q`. Agent lain tertahan selama itu; Pause lalu Resume untuk mengambil alih. Berlaku juga di mode window.
+
+**Akses root** (`--root` atau jawaban wizard, Linux saja): connector tetap berjalan sebagai user desktop, lalu tool `system_exec_root` menjalankan perintah lewat `sudo -n`. Jika connector memang dijalankan sebagai root, perintah langsung dijalankan tanpa sudo. Dua kunci harus terbuka: operator PC mengaktifkan root, dan agent diberi izin tool `system_exec_root` (preset Akses penuh atau manual). Connector menolak start bila `--root` diminta tapi `sudo -n true` gagal. Wizard mengutamakan sudo NOPASSWD: bila belum ada, ia menawarkan pemasangan aturan sekali (minta password sudo sekali):
+
+```sh
+sudo relaydesk sudoers --op enable    # tulis /etc/sudoers.d/relaydesk-USER, divalidasi visudo
+sudo relaydesk sudoers --op status
+sudo relaydesk sudoers --op disable   # hapus aturan
+```
+
+Aturan ini memberi user desktop `NOPASSWD: ALL`: proses apa pun milik user itu (bukan hanya RelayDesk) bisa menjadi root tanpa password. Aktifkan hanya di PC yang memang boleh dikontrol penuh. Cancellation/Pause mengirim SIGTERM ke sudo, lalu wrapper root membunuh seluruh grup proses perintah. Di Windows akses root/UAC tidak diotomatisasi.
 
 ### Admin CLI
 

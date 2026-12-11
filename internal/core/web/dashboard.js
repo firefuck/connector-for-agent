@@ -116,7 +116,7 @@ function render() {
   for (const d of devices) {
     const row = node('article', undefined, 'entry'); const title = node('div', undefined, 'entry-title');
     title.append(node('strong', d.name || 'PC tanpa nama'), node('span', d.revoked ? 'Dicabut' : online(d) ? (d.paused ? 'Dijeda lokal' : 'Online') : 'Offline', 'status' + (!d.revoked && online(d) ? ' online' : '')));
-    const capabilities = (d.capabilities || []).map(c => ({desktop_x11: 'Desktop X11', desktop_windows_interactive: 'Desktop Windows', browser_open: 'Browser', files: 'File', system_exec: 'Terminal'}[c] || c));
+    const capabilities = (d.capabilities || []).map(c => ({desktop_x11: 'Desktop X11', desktop_windows_interactive: 'Desktop Windows', browser_open: 'Browser', files: 'File', system_exec: 'Terminal', system_exec_root: 'Root (sudo)', persistent_session: 'Sesi permanen'}[c] || c));
     row.append(title, node('code', d.id), node('p', platformName(d) + ' · ' + (capabilities.join(', ') || 'Kemampuan belum dilaporkan'), 'hint'));
     const lease = leases[d.id]; if (lease && Date.parse(lease.until) > Date.now()) { const a = agents.find(a => a.id === lease.owner); row.append(node('p', 'Sesi dipegang: ' + (a ? a.name : lease.owner), 'hint')); }
     if (!d.revoked) row.append(revokeButton(d, 'device')); pcs.append(row);

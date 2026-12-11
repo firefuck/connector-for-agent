@@ -16,22 +16,36 @@ func isWayland() bool {
 
 // RunInteractiveConnector keeps control UI and backend in child processes with
 // private pipes. No local Resume API or remote Resume MCP tool is provided.
-func RunInteractiveConnector(ctx context.Context, c *Client, config string, headless, autostart bool) error {
-	return runLocalConnector(ctx, c, config, headless, autostart, nil, nil)
+func RunInteractiveConnector(ctx context.Context, c *Client, config string, headless, autostart bool, opts LocalOptions) error {
+	return runLocalConnector(ctx, c, config, headless, autostart, opts, nil, nil)
+}
+
+// LocalOptions are chosen by the PC operator, never by the gateway or agents.
+type LocalOptions struct {
+	Persistent bool // hold agent leases until release or local Pause/Stop
+	Root       bool // allow system_exec_root through passwordless sudo
 }
 
 // RunTerminalConnector replaces the local window with a text menu on the
 // caller's terminal. Resume is still an explicit local action; the menu is
 // never reachable from the gateway, MCP or the Unix control socket.
-func RunTerminalConnector(ctx context.Context, c *Client, config string, in io.Reader, out io.Writer) error {
+func RunTerminalConnector(ctx context.Context, c *Client, config string, in io.Reader, out io.Writer, opts LocalOptions) error {
 	if isWayland() {
 		return errors.New("GNOME Wayland needs the local control window for portal consent; run without --terminal")
 	}
-	return runLocalConnector(ctx, c, config, false, false, in, out)
+	return runLocalConnector(ctx, c, config, false, false, opts, in, out)
 }
 
-func runLocalConnector(ctx context.Context, c *Client, config string, headless, autostart bool, in io.Reader, out io.Writer) error {
+func runLocalConnector(ctx context.Context, c *Client, config string, headless, autostart bool, opts LocalOptions, in io.Reader, out io.Writer) error {
 	terminal := in != nil && out != nil
+	rootMethod := ""
+	if opts.Root {
+		method, err := RootMethod(ctx)
+		if err != nil {
+			return fmt.Errorf("root access requested: %w; configure passwordless sudo or turn root access off", err)
+		}
+		rootMethod = method
+	}
 	marker := config + ".stopped"
 	if autostart {
 		if _, e := os.Stat(marker); e == nil {
@@ -77,9 +91,9 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 		return e
 	}
 	defer closeControl()
-	o := ConnectorOptions{Session: session}
+	o := ConnectorOptions{Session: session, Persistent: opts.Persistent, Root: opts.Root}
 	if terminal {
-		menu := newTerminalMenu(out, session)
+		menu := newTerminalMenu(out, session, opts, rootMethod)
 		o.Status = menu.Status
 		o.Execute = FrameExecutor(session, localExecutor("terminal", Capabilities))
 		go menu.Notify(ctx, external)

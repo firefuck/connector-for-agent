@@ -40,7 +40,7 @@ func eventually(t *testing.T, what string, ok func() bool, extra ...func() strin
 	}
 }
 
-func startTerminal(t *testing.T) (*Gateway, string, string, *io.PipeWriter, *syncBuffer, string, chan error) {
+func startTerminal(t *testing.T, opts LocalOptions) (*Gateway, string, string, *io.PipeWriter, *syncBuffer, string, chan error) {
 	t.Helper()
 	cache, e := os.MkdirTemp("", "rd") // Unix socket paths must stay short.
 	if e != nil {
@@ -58,7 +58,7 @@ func startTerminal(t *testing.T) (*Gateway, string, string, *io.PipeWriter, *syn
 	t.Cleanup(func() { feed.Close() })
 	out := &syncBuffer{}
 	done := make(chan error, 1)
-	go func() { done <- RunTerminalConnector(context.Background(), device, config, in, out) }()
+	go func() { done <- RunTerminalConnector(context.Background(), device, config, in, out, opts) }()
 	eventually(t, "first poll", func() bool { return strings.Contains(out.String(), "paused") }, out.String, func() string {
 		select {
 		case e := <-done:
@@ -71,7 +71,7 @@ func startTerminal(t *testing.T) (*Gateway, string, string, *io.PipeWriter, *syn
 }
 
 func TestTerminalMenuGatesAgentsAndStops(t *testing.T) {
-	g, token, id, feed, out, config, done := startTerminal(t)
+	g, token, id, feed, out, config, done := startTerminal(t, LocalOptions{})
 	if _, e := g.Call(token, "session_acquire", map[string]any{"device_id": id}); e == nil {
 		t.Fatal("agent acquired a terminal connector that was never resumed")
 	}
@@ -113,7 +113,7 @@ func TestTerminalMenuGatesAgentsAndStops(t *testing.T) {
 }
 
 func TestTerminalClosedFailsClosedWithoutStopMarker(t *testing.T) {
-	_, _, _, feed, _, config, done := startTerminal(t)
+	_, _, _, feed, _, config, done := startTerminal(t, LocalOptions{})
 	io.WriteString(feed, "r\n")
 	feed.Close()
 	select {
@@ -126,5 +126,59 @@ func TestTerminalClosedFailsClosedWithoutStopMarker(t *testing.T) {
 	}
 	if _, e := os.Stat(config + ".stopped"); !os.IsNotExist(e) {
 		t.Fatal("lost terminal must not disable autostart:", e)
+	}
+}
+
+func TestPersistentSessionHeldUntilLocalPause(t *testing.T) {
+	g, token, id, feed, out, _, _ := startTerminal(t, LocalOptions{Persistent: true})
+	if !strings.Contains(out.String(), "Persistent session: on") {
+		t.Fatal("menu does not show the persistent session:", out.String())
+	}
+	io.WriteString(feed, "r\n")
+	var granted any
+	eventually(t, "resume", func() bool {
+		var e error
+		granted, e = g.Call(token, "session_acquire", map[string]any{"device_id": id})
+		return e == nil
+	})
+	if m, _ := granted.(map[string]any); m["persistent"] != true {
+		t.Fatalf("lease not persistent: %v", granted)
+	}
+	if _, e := g.Call(token, "system_info", map[string]any{"device_id": id}); e != nil {
+		t.Fatal(e)
+	}
+	g.mu.Lock()
+	until := g.leases[id].Until
+	g.mu.Unlock()
+	if time.Until(until) < 365*24*time.Hour {
+		t.Fatal("action shortened the persistent lease to", until)
+	}
+	io.WriteString(feed, "p\n")
+	eventually(t, "pause to end the persistent lease", func() bool {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		_, held := g.leases[id]
+		return !held
+	})
+}
+
+func TestRootCommandsNeedLocalOptIn(t *testing.T) {
+	if os.Geteuid() != 0 {
+		if _, e := RootMethod(context.Background()); e != nil {
+			t.Skip("needs root or passwordless sudo:", e)
+		}
+	}
+	g, token, id, feed, _, _, _ := startTerminal(t, LocalOptions{Root: true})
+	io.WriteString(feed, "r\n")
+	eventually(t, "resume", func() bool {
+		_, e := g.Call(token, "session_acquire", map[string]any{"device_id": id})
+		return e == nil
+	})
+	out, e := g.Call(token, "system_exec_root", map[string]any{"device_id": id, "command": "id -u"})
+	if m, _ := out.(map[string]any); e != nil || strings.TrimSpace(fmt.Sprint(m["output"])) != "0" {
+		t.Fatalf("root command: %v %v", out, e)
+	}
+	if _, e = executeRoot(context.Background(), false, Command{Action: "system_exec_root", Args: map[string]any{"command": "id -u"}}); e == nil || !strings.Contains(e.Error(), "disabled by the local operator") {
+		t.Fatal("root command ran without local opt-in:", e)
 	}
 }

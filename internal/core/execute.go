@@ -37,10 +37,19 @@ func (b *capped) Write(p []byte) (int, error) {
 	return n, nil
 }
 func run(ctx context.Context, c *exec.Cmd) (map[string]any, error) {
+	return runCancel(ctx, c, nil)
+}
+
+// runCancel lets a caller replace process-group SIGKILL, e.g. for sudo,
+// whose root-owned children cannot be signalled by the connector user.
+func runCancel(ctx context.Context, c *exec.Cmd, cancel func(*exec.Cmd) error) (map[string]any, error) {
 	b := &capped{max: maxShellOutputBytes}
 	c.Stdout = b
 	c.Stderr = b
 	configureProcess(c)
+	if cancel != nil {
+		c.Cancel = func() error { return cancel(c) }
+	}
 	e := c.Run()
 	code := 0
 	if e != nil {

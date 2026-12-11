@@ -18,6 +18,7 @@ func (g *Gateway) connector(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		LocalEpoch   string   `json:"local_epoch"`
 		Paused       bool     `json:"paused"`
+		Persistent   bool     `json:"persistent"`
 		ID           string   `json:"id"`
 		Platform     string   `json:"platform"`
 		Capabilities []string `json:"capabilities"`
@@ -38,7 +39,7 @@ func (g *Gateway) connector(w http.ResponseWriter, r *http.Request) {
 			if d.LocalEpoch != in.LocalEpoch || in.Paused {
 				g.cancelSessionsLocked("", d.ID, "local session changed; acquire a new lease")
 			}
-			d.LocalEpoch, d.Paused = in.LocalEpoch, in.Paused
+			d.LocalEpoch, d.Paused, d.Persistent = in.LocalEpoch, in.Paused, in.Persistent
 		}
 		d.LastSeen = time.Now()
 		d.Platform = in.Platform

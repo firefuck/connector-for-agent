@@ -106,6 +106,24 @@ setelah `r`, input tanpa screenshot ditolak, `p` memblokir, `q` menulis marker,
 input tertutup berhenti tanpa marker. Smoke test binary Linux di pty nyata
 dengan gateway lokal. **Console Windows belum dijalankan.**
 
+## Wizard, sesi permanen dan root (2026-12-11)
+
+Belum ada di paket preview. Wizard menanyakan window/menu terminal, sesi
+permanen dan akses root, lalu menyimpannya di config (Enter memakai ulang, `c`
+mengubah). Sesi permanen: connector mengirim `persistent`, gateway memberi lease
+yang hanya berakhir lewat release, Pause/Stop/generasi lokal baru, izin/revoke
+atau restart gateway. Root: tool MCP baru `system_exec_root` (16 tool), dijalankan
+lewat `sudo -n` dengan wrapper yang membunuh grup proses saat SIGTERM; butuh
+opt-in operator dan izin tool agent. `relaydesk sudoers` memasang/menghapus aturan
+NOPASSWD yang divalidasi `visudo`.
+
+Tes Go: pilihan wizard/default/Wayland/setup sudo, lease permanen tidak dipendekkan
+aksi dan hilang saat Pause, `system_exec_root` menolak tanpa opt-in, aturan sudoers
+(mode 0440, nama user divalidasi, disable). Sebagai user non-root dengan aturan
+sudoers nyata di container: `id -u` = 0 dan cancellation membunuh child root;
+tanpa aturan tes dilewati. Wizard end-to-end dijalankan di pty Linux. **Belum diuji
+di Ubuntu desktop asli maupun console Windows.**
+
 ## Publikasi paket
 
 [Prerelease v0.1.0-preview.2](https://github.com/firefuck/connector-for-agent/releases/tag/v0.1.0-preview.2)
