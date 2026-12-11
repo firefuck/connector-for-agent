@@ -273,3 +273,18 @@ func TestParseDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalResumeWhileRunningKeepsAgent(t *testing.T) {
+	g, token, id, feed, out, _, _ := startTerminal(t, LocalOptions{})
+	io.WriteString(feed, "r\n")
+	eventually(t, "resume", func() bool {
+		_, e := g.Call(token, "session_acquire", map[string]any{"device_id": id})
+		return e == nil
+	})
+	io.WriteString(feed, "r 1h\n")
+	eventually(t, "timer extended", func() bool { return strings.Contains(out.String(), "Already running; auto-pause at") }, out.String)
+	time.Sleep(1500 * time.Millisecond) // let the connector sync any generation change
+	if _, e := g.Call(token, "system_info", map[string]any{"device_id": id}); e != nil {
+		t.Fatal("changing the auto-pause timer dropped the agent:", e)
+	}
+}
