@@ -1,0 +1,191 @@
+# Status verifikasi RelayDesk 0.1
+
+Diperbarui 2026-11-08. Ini belum rilis produksi atau bukti seluruh OS/agent asli
+sudah lolos acceptance. Pengguna menetapkan Ubuntu 22 (baseline 22.04) dan memilih
+menguji Windows 11 VPS sendiri. [Panduan manual](MANUAL_ACCEPTANCE.md) memuat setup,
+langkah uji, hasil yang diharapkan, installer/signing dan pelaporan tanpa credential.
+
+## Fitur desktop aktif yang sekarang diimplementasikan
+
+| Area | Implementasi | Batas bukti |
+| --- | --- | --- |
+| GNOME Wayland | Helper embedded Python GI/GTK3, RemoteDesktop + ScreenCast portal, PipeWire/GStreamer, Notify* kompatibel baseline GNOME 42 | Uji Gio/fake portal dan GStreamer sumber uji; belum consent/input GNOME asli |
+| Capture/input | Satu monitor yang dipilih user, PNG, dimensi/scale/session/frame metadata, koordinat pixel/logical, Unicode keysym/chord, cancel, revoke/lock signal | Mixed DPI, hotplug, aplikasi GNOME dan clipboard/IME nyata masih acceptance manual |
+| Kontrol lokal | Window GTK/WinForms, awal Pause, Resume eksplisit, Stop/offline Stop, indikator agent/perangkat dan kelas aktivitas | GTK nyata diuji di Xvfb; WinForms/hotkey/hook belum dijalankan di Windows |
+| Pause dan lease | Cancel context shell/file/GUI, epoch lokal membuang job lama dan lease; Resume perlu acquire baru | Efek yang sudah terjadi tidak di-undo; full-shell bukan sandbox |
+| Stop/autostart | Marker privat disimpan sebelum penghentian; autostart menghormati Stop; pairing dipertahankan | Login/autostart desktop asli masih manual |
+| Shortcut/takeover | GNOME custom shortcut eksplisit + Unix IPC privat, shortcut window; Windows Ctrl+Alt+P dan low-level physical-input hooks + session notifications | Takeover otomatis GNOME tidak tersedia; Windows injection flags/driver harus diuji |
+| Frame guard | Screenshot baru sebelum tiap input pada connector interaktif, umur 30 detik, sekali pakai, terikat agent, lease dan generasi | `--headless` adalah mode tes tanpa guard/window, ditolak pada Wayland |
+| Doctor | Teks/JSON schema 1, timeout, config regular/bounded, endpoint auth read-only, status dependency/consent, tanpa raw URL/token/error | Tidak melakukan capture/input; unknown/needs_consent bukan bukti GUI gagal atau siap |
+| Installer Windows | Source Inno Setup per-user, build/sign script, validasi signature saat sertifikat diberikan | Belum dibangun/dipasang di Windows; sertifikat belum tersedia, tidak ada klaim signed artifact |
+
+Tidak menambah model/AI pada PC, tidak mengubah dua agent, WireGuard/CHR atau
+kredensial produksi. Pairing pertama masih wizard console, kemudian window kontrol
+lokal. Gateway tetap Go standard library; helper runtime desktop memakai paket OS.
+
+## Pengujian yang dijalankan untuk perubahan ini
+
+- `gofmt`, `go vet`, `go test -race ./... -count=1`, termasuk Xvfb/Tk. Regresi
+  mencakup Pause/Resume/Stop, pembatalan job/lease dan no replay, frame invalidation,
+  endpoint doctor tanpa side effect, redaksi error dan config bounded.
+- Build Linux amd64, Windows amd64 (cross-compile), DEB, pengecekan identitas/legal
+  notices dan checksum. Build Windows bukan bukti PowerShell/GUI/installer berjalan.
+- GTK window nyata pada Xvfb: tombol Resume, screenshot melalui MCP dengan frame
+  metadata, satu input berhasil, reuse frame ditolak; Pause CLI membunuh shell,
+  gateway tersinkron, Stop saat gateway mati, config tetap ada dan autostart
+  menghormati marker Stop.
+- Tes portal melalui Gio D-Bus pada session bus privat dengan service portal
+  tiruan: response accept/deny/cancel dan request handle. Ini bukan consent GNOME.
+- GStreamer nyata dengan `videotestsrc`, PNG encoder dan appsink; fake input bus
+  memeriksa scaling 2x, bounds, Unicode keysyms, urutan chord/release serta cancel.
+  Ini bukan frame dari PipeWire desktop atau injeksi ke compositor asli.
+- SDK MCP Python resmi 1.30.0/jsonschema 4.26.0: HTTP dan stdio, 15 schema tool,
+  discovery/lease/file/exec/release dan izin. Target localhost, bukan dua agent asli.
+- Browser Chromium: dashboard drawer desktop/390/320 px, auth/permission/revoke,
+  XSS literal, focus trap, Escape/backdrop, draft, pending mutation dan secret cleanup.
+- Dpkg install/remove di root sementara dengan dependency dilewati; apt install/
+  remove lengkap di **container Ubuntu 22.04** dengan dependency GTK/GStreamer/
+  PipeWire dan pengecekan element runtime. Container tidak menjalankan GNOME login.
+
+- Docker build/runtime gateway lulus: non-root/read-only, Compose policy, auth,
+  pairing, hashed state, restart, revoke dan SIGTERM dengan job pending; legal
+  notices terbaca oleh user runtime.
+- `govulncheck` 1.9.0 (Go 1.27.3), source Linux dan target Windows: tidak ada
+  kerentanan yang dilaporkan. Ini tidak memindai semua paket OS/Python/GTK/GStreamer.
+
+Tes lokal menemukan dan memperbaiki dua race/perilaku: hasil shell yang dibatalkan
+semula belum `isError`; dan Stop dapat keluar sebelum marker tersimpan/ACK IPC
+terkirim. Tes black-box diulang hingga lulus. Detail tambahan di test-results.txt.
+
+## Perbaikan hasil review 2026-11-12
+
+Tidak ada di paket `v0.1.0-preview.1`; masuk mulai `v0.1.0-preview.2`.
+
+- Lease: aksi sebelumnya memotong lease 5 menit menjadi timeout aksi + 1 menit
+  (default 2 menit). Sekarang tiap aksi memperbarui lease ke 5 menit dan tidak
+  pernah memendekkannya. Tes regresi Go.
+- X11 `desktop_key`: nama tombol di-lowercase sehingga `f5`, `insert` dll.
+  diabaikan xdotool tetapi dilaporkan sukses. Sekarang F1–F24/Insert/Print dll.
+  dipetakan ke keysym X11 dan nama tak dikenal menjadi error. Diuji Xvfb + Tk.
+- Marker Stop: sebelumnya ikut tertulis saat display hilang (logout/X server
+  mati) dan saat SIGTERM/Ctrl+C dengan gateway lambat, sehingga autostart
+  berikutnya menolak jalan. Sekarang hanya Stop lokal eksplisit (tombol, tutup
+  window, `control --op stop`) yang menulis marker; connector tetap berhenti saat
+  window hilang. Diuji GTK nyata di Xvfb, bukan logout GNOME asli.
+- Kode pairing kedaluwarsa sekarang dibersihkan dari state saat kode baru dibuat.
+- Windows, **hanya cross-compile, belum dijalankan di Windows**: `browser_open`
+  yang gagal kini menjadi error; penutupan window karena logoff/shutdown tidak
+  lagi dikirim sebagai Stop. Masukkan ke acceptance manual Windows.
+
+Tambahan pada tanggal yang sama (juga mulai `v0.1.0-preview.2`):
+
+- Gateway: limiter autentikasi gagal 30/menit per alamat IP (HTTP 429, tercatat
+  di audit), perbandingan admin token constant-time, rotasi audit 8 MiB dengan
+  satu generasi lama, dan `http://[::1]` diterima sebagai loopback. Tes Go.
+- Wizard tanpa argumen menunggu Enter setelah error bila stdin terminal, supaya
+  pesan terbaca di console hasil double-click. Diuji pada pty Linux; console
+  Windows belum dijalankan.
+- `packaging/relaydesk-gateway.service`: contoh unit systemd, ikut di DEB tetapi
+  tidak diaktifkan. Lolos `systemd-analyze verify`; belum dijalankan di host
+  systemd asli.
+- Workflow Pylint diganti CI Go (gofmt, vet Linux/Windows, test race, build).
+  Belum pernah berjalan di GitHub: Actions masih terblokir billing.
+
+## Menu terminal connector (2026-12-11)
+
+Belum ada di paket preview. `relaydesk connector --terminal` mengganti window
+kontrol dengan menu teks (r Resume, p Pause, s Status, q Stop, h Help) pada
+terminal yang sama. Mulai Pause, Resume hanya dari stdin terminal lokal, frame
+guard tetap aktif, `system_info.local_control` bernilai `terminal`. Stop menulis
+marker; EOF/terminal tertutup berhenti tanpa marker. Ditolak pada GNOME Wayland,
+tanpa TTY, atau bersama `--headless`/`--autostart`. Di Windows mode ini tidak
+memiliki shortcut Ctrl+Alt+P, hook takeover maupun session guard WinForms.
+
+Tes Go (gateway nyata via httptest): agent ditolak sebelum Resume, acquire
+setelah `r`, input tanpa screenshot ditolak, `p` memblokir, `q` menulis marker,
+input tertutup berhenti tanpa marker. Smoke test binary Linux di pty nyata
+dengan gateway lokal. **Console Windows belum dijalankan.**
+
+## Installer 1 baris (2026-12-11)
+
+`packaging/install.sh` (Linux) dan `packaging/install.ps1` (Windows) mengunduh
+release, memverifikasi `SHA256SUMS`, memasang, pairing lalu membuka menu terminal.
+Dashboard menampilkan perintahnya pada hasil pairing. Diuji di container sebagai
+user non-root dengan mirror lokal dari `dist/`: pairing + menu terminal di pty,
+checksum rusak ditolak, release preview.2 asli ditolak karena belum punya menu
+terminal. Jalur DEB/apt tidak dijalankan di sini. `install.ps1` hanya diparse dan
+logika checksum-nya dicoba di PowerShell 7 Linux; **belum dijalankan di Windows**.
+Butuh release baru dan merge ke `main` (URL raw menunjuk `main`).
+
+## Wizard, sesi permanen dan root (2026-12-11)
+
+Belum ada di paket preview. Wizard menanyakan window/menu terminal, sesi
+permanen dan akses root, lalu menyimpannya di config (Enter memakai ulang, `c`
+mengubah). Sesi permanen: connector mengirim `persistent`, gateway memberi lease
+yang hanya berakhir lewat release, Pause/Stop/generasi lokal baru, izin/revoke
+atau restart gateway. Root: tool MCP baru `system_exec_root` (16 tool), dijalankan
+lewat `sudo -n` dengan wrapper yang membunuh grup proses saat SIGTERM; butuh
+opt-in operator dan izin tool agent. `relaydesk sudoers` memasang/menghapus aturan
+NOPASSWD yang divalidasi `visudo`.
+
+Tes Go: pilihan wizard/default/Wayland/setup sudo, lease permanen tidak dipendekkan
+aksi dan hilang saat Pause, `system_exec_root` menolak tanpa opt-in, aturan sudoers
+(mode 0440, nama user divalidasi, disable). Sebagai user non-root dengan aturan
+sudoers nyata di container: `id -u` = 0 dan cancellation membunuh child root;
+tanpa aturan tes dilewati. Wizard end-to-end dijalankan di pty Linux. **Belum diuji
+di Ubuntu desktop asli maupun console Windows.**
+
+## Publikasi paket
+
+[Prerelease v0.1.0-preview.2](https://github.com/firefuck/connector-for-agent/releases/tag/v0.1.0-preview.2)
+diterbitkan pemilik pada 12 November 2026 lewat upload manual; Actions masih
+terblokir billing. Paket dibangun dari `e7ab765b2bfc3cff5480cf086a7bf0680e297233`
+dengan Go 1.24.7; tag menunjuk merge commit `902b2cd` dengan tree yang sama.
+Kesepuluh aset diunduh ulang tanpa token dan SHA-256 cocok dengan build: EXE
+portable, ZIP Windows, DEB, binary Linux, legal notices, quickstart, build info
+dan checksum. EXE unsigned. Saat pemeriksaan terakhir release masih memuat tiga
+file tambahan di luar rencana: `preview2-assets.zip` (bundel seluruh aset, hash
+cocok dengan build), `env` (salinan `SHA256SUMS`) dan `release-notes.md`.
+Rilis sebelumnya:
+
+[Prerelease v0.1.0-preview.1](https://github.com/firefuck/connector-for-agent/releases/tag/v0.1.0-preview.1)
+sudah diterbitkan pada 8 November 2026 dengan 10 aset: EXE portable, ZIP Windows,
+DEB, binary Linux, legal notices, quickstart, build info dan checksum. Source
+paket: `f054c36af62e1e7d42d561c90d793d07688cffe7`. Semua aset diunduh ulang dan
+SHA-256 cocok. Link publik EXE/DEB/ZIP/checksum juga diperiksa tanpa token.
+Publikasi langsung berhasil; Actions masih terblokir billing. EXE unsigned.
+Lihat [catatan publikasi](RELEASE_PUBLISHING.md).
+
+## Yang belum dapat dinyatakan selesai
+
+- Acceptance GNOME Ubuntu 22.04 asli: consent accept/deny/revoke, lock/unlock,
+  monitor/scaling/hotplug, Unicode/IME, browser dan VS Code. Host asli belum diakses.
+- Windows 11/10/Server: WinForms, physical takeover versus injected input,
+  shortcut/session notification, DPI/multimonitor, UAC manual, installer/uninstall
+  dan signing. Pengguna menjalankan uji manual; tidak ada sertifikat publisher di sini.
+- Agent VPS dan Hermes asli belum dihubungkan. SDK lokal tidak menggantikan uji host.
+- Takeover otomatis GNOME tidak disediakan portal; fallback Pause/shortcut tersedia.
+  Tidak ada libei backend, portal persistence/restore token atau multi-stream sharing.
+- Kontrol lock/login/UAC secure desktop dan RDP disconnected tetap di luar target
+  desktop aktif. Tidak ada privileged service broker atau auto-login.
+- mTLS/device keypair, short-lived auth/OAuth, passkey/2FA, DPAPI/keychain,
+  WebSocket/video/PTY/output streaming, chunked transfer, DOM/CDP, drag,
+  monitor enumeration, failover, rate limit per-identitas, durable jobs dan
+  upgrade orchestration tetap backlog lanjutan.
+
+## Fitur dan audit sebelumnya yang dipertahankan
+
+Dashboard cream/terracotta dengan slide drawer. Bearer hashed, ACL device/tool,
+exclusive leases, bounded bodies/file tools, CSP, private atomic config, redaksi,
+cancellation HTTP/MCP/stdio dan shutdown, tanpa replay. Linux X11 memakai utility
+OS; Windows user-session PowerShell/.NET; tidak otomatis mengangkat privilege.
+
+Refactor models/auth/http/admin/connector/dispatch dan limits tetap dipakai.
+Identitas produk di identity.go; LICENSE proprietary, NOTICE, third-party notices,
+`relaydesk license`, pemeriksaan branding dan checksum. Repo tetap public; editor
+source bisa mengubah pemeriksaan/branding. Lisensi membatasi izin hukum, bukan
+anti-copy absolut. Checksum unsigned tidak membuktikan publisher.
+
+Audit/scan Go pada 2026-11-07 sebelumnya tidak menemukan kerentanan terlapor;
+lihat SECURITY_REVIEW.md dan test-results.txt untuk versi/tool/batas. Jangan
+menganggap hasil historis sebagai scan CVE terbaru semua package OS/GTK/GStreamer.
