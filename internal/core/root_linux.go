@@ -39,17 +39,14 @@ func rootShell(ctx context.Context, command string) (*exec.Cmd, func(*exec.Cmd) 
 		return shell(ctx, command), nil, nil
 	}
 	cmd := exec.CommandContext(ctx, "sudo", "-n", "--", "/bin/sh", "-c", rootWrapper, "relaydesk-root", command)
+	// sudo relays SIGTERM to the wrapper, which kills its own group. No
+	// delayed group kill: once Wait reaps sudo, its PID may already belong to
+	// an unrelated process group. WaitDelay then kills sudo itself.
 	cancel := func(c *exec.Cmd) error {
 		if c.Process == nil {
 			return nil
 		}
-		pid := c.Process.Pid
-		err := syscall.Kill(pid, syscall.SIGTERM)
-		go func() {
-			time.Sleep(time.Second)
-			_ = syscall.Kill(-pid, syscall.SIGKILL)
-		}()
-		return err
+		return c.Process.Signal(syscall.SIGTERM)
 	}
 	return cmd, cancel, nil
 }

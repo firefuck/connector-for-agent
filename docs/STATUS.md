@@ -116,6 +116,15 @@ start` adalah alias `connector` dan memakai mode tersimpan; tanpa TTY ia membuka
 window. Tes Go untuk kick/log/auto-pause/toggle/simpan (juga sebagai user
 non-root tanpa sudo), dan uji binary di pty dengan gateway lokal + panggilan MCP.
 
+## Review race (2026-12-11)
+
+`go test -race` 8x berulang bersih. Diperbaiki: `r` saat sudah berjalan dulu
+mengganti generasi sehingga membatalkan aksi agent dan memutus lease (sekarang
+hanya mengubah timer; tes regresi); timer auto-pause kini diserialkan dengan
+perintah menu agar tidak membatalkan perintah yang baru diketik; cancel root tidak
+lagi mengirim SIGKILL tertunda ke grup PID yang mungkin sudah dipakai ulang (cancel
+child root tetap diuji sebagai user non-root dengan sudo nyata).
+
 ## Installer 1 baris (2026-12-11)
 
 `packaging/install.sh` (Linux) dan `packaging/install.ps1` (Windows) mengunduh

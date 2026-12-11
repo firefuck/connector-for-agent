@@ -34,6 +34,9 @@ type terminalAction struct {
 // terminalMenu is the text replacement for the local control window. Status
 // lines are printed only when they change so the terminal stays readable.
 type terminalMenu struct {
+	// control serializes local commands with the auto-pause timer, so a
+	// timer that fires while the operator types cannot undo their command.
+	control    sync.Mutex
 	mu         sync.Mutex
 	out        io.Writer
 	session    *LocalSession
@@ -164,6 +167,8 @@ func (m *terminalMenu) setAutoPause(d time.Duration, action func(string)) {
 	}
 	var timer *time.Timer
 	timer = time.AfterFunc(d, func() {
+		m.control.Lock()
+		defer m.control.Unlock()
 		m.mu.Lock()
 		current := m.autoPause == timer
 		if current {
@@ -240,7 +245,9 @@ func (m *terminalMenu) Notify(ctx context.Context, external <-chan string) {
 			return
 		case op := <-external:
 			if op == "pause" || op == "stop" {
+				m.control.Lock()
 				m.setAutoPause(0, nil)
+				m.control.Unlock()
 			}
 			m.print("Local control command: %s\n", op)
 		}
@@ -264,50 +271,72 @@ func (m *terminalMenu) Read(ctx context.Context, in io.Reader, action func(strin
 		if len(fields) > 1 {
 			arg = fields[1]
 		}
-		switch command {
-		case "r", "resume":
-			var d time.Duration
-			if arg != "" {
-				var err error
-				if d, err = parseDuration(arg); err != nil {
-					m.print("%v\n", err)
-					continue
-				}
-			}
-			action("resume")
-			m.setAutoPause(d, action)
-			if d > 0 {
-				m.print("Resumed until %s, then auto-pause. Agents must acquire a new lease.\n", time.Now().Add(d).Format("15:04:05"))
-			} else {
-				m.print("Resumed. Agents must acquire a new lease.\n")
-			}
-		case "p", "pause":
-			m.setAutoPause(0, action)
-			action("pause")
-			m.print("Paused. Running work cancelled; completed effects are not undone.\n")
-		case "k", "kick":
-			action("kick")
-			m.print("Current agent dropped; running work cancelled. Agents must acquire again.\n")
-		case "s", "status":
-			m.report()
-		case "l", "log":
-			m.showLog()
-		case "persist", "root":
-			m.toggle(command, arg)
-		case "q", "stop", "quit", "exit":
-			m.setAutoPause(0, action)
-			m.print("Stopping...\n")
-			action("stop")
+		if m.command(command, arg, action) {
 			return
-		case "h", "help", "?", "":
-			m.print("%s", terminalMenuHelp)
-		default:
-			m.print("Unknown command %q. Type h for the menu.\n", command)
 		}
 	}
+	m.control.Lock()
 	m.setAutoPause(0, action)
+	m.control.Unlock()
 	if ctx.Err() == nil {
 		m.print("Terminal input closed; stopping connector.\n")
 		action("lost")
 	}
+}
+
+// command runs one menu command; it reports true after Stop.
+func (m *terminalMenu) command(command, arg string, action func(string)) bool {
+	m.control.Lock()
+	defer m.control.Unlock()
+	switch command {
+	case "r", "resume":
+		var d time.Duration
+		if arg != "" {
+			var err error
+			if d, err = parseDuration(arg); err != nil {
+				m.print("%v\n", err)
+				return false
+			}
+		}
+		// Resume while running only changes the timer: a new generation
+		// would cancel the agent's action and drop its lease.
+		_, paused, _ := m.session.Snapshot()
+		if paused {
+			action("resume")
+		}
+		m.setAutoPause(d, action)
+		switch {
+		case !paused && d > 0:
+			m.print("Already running; auto-pause at %s.\n", time.Now().Add(d).Format("15:04:05"))
+		case !paused:
+			m.print("Already running; auto-pause cleared.\n")
+		case d > 0:
+			m.print("Resumed until %s, then auto-pause. Agents must acquire a new lease.\n", time.Now().Add(d).Format("15:04:05"))
+		default:
+			m.print("Resumed. Agents must acquire a new lease.\n")
+		}
+	case "p", "pause":
+		m.setAutoPause(0, action)
+		action("pause")
+		m.print("Paused. Running work cancelled; completed effects are not undone.\n")
+	case "k", "kick":
+		action("kick")
+		m.print("Current agent dropped; running work cancelled. Agents must acquire again.\n")
+	case "s", "status":
+		m.report()
+	case "l", "log":
+		m.showLog()
+	case "persist", "root":
+		m.toggle(command, arg)
+	case "q", "stop", "quit", "exit":
+		m.setAutoPause(0, action)
+		m.print("Stopping...\n")
+		action("stop")
+		return true
+	case "h", "help", "?", "":
+		m.print("%s", terminalMenuHelp)
+	default:
+		m.print("Unknown command %q. Type h for the menu.\n", command)
+	}
+	return false
 }
