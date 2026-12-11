@@ -5,49 +5,73 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
-const terminalMenuHelp = `Local control menu:
-  r  Resume   allow agents (each agent must acquire a new lease)
-  p  Pause    cancel running work and block agents
-  s  Status   show connection and agent activity
-  q  Stop     disconnect; autostart stays off until a manual start
-  h  Help     show this menu
+const terminalMenuHelp = `Commands (type, then Enter):
+  r [30m]          resume; optional auto-pause after a duration (30 = minutes)
+  p                pause: cancel running work and block agents
+  k                kick the agent holding this PC; it must acquire again
+  s                status
+  l                recent agent actions
+  persist on|off   keep an agent's session until it releases or you pause/stop
+  root on|off      allow system_exec_root via passwordless sudo (Linux)
+  q                stop and disconnect (autostart stays off until a manual start)
+  h                this help
 `
+
+const terminalLogSize = 20
+
+type terminalAction struct {
+	at          time.Time
+	agent, tool string
+	err         string
+}
 
 // terminalMenu is the text replacement for the local control window. Status
 // lines are printed only when they change so the terminal stays readable.
 type terminalMenu struct {
-	mu      sync.Mutex
-	out     io.Writer
-	session *LocalSession
-	last    ConnectorStatus
-	seen    bool
-	options string
+	mu         sync.Mutex
+	out        io.Writer
+	session    *LocalSession
+	settings   *LocalSettings
+	rootMethod string
+	// check verifies root access before "root on"; save remembers choices.
+	check     func() (string, error)
+	save      func(LocalOptions) error
+	last      ConnectorStatus
+	seen      bool
+	log       []terminalAction
+	autoPause *time.Timer
+	pauseAt   time.Time
 }
 
-func newTerminalMenu(out io.Writer, session *LocalSession, opts LocalOptions, rootMethod string) *terminalMenu {
-	persistent, root := "off (lease expires after 5 idle minutes)", "off"
-	if opts.Persistent {
-		persistent = "on (until agent release or your Pause/Stop)"
-	}
-	if opts.Root {
-		root = "on via sudo -n (passwordless)"
-		if rootMethod == "process" {
-			root = "on (connector already runs as root)"
-		}
-	}
-	m := &terminalMenu{out: out, session: session, options: "Persistent session: " + persistent + "\nRoot commands: " + root + "\n"}
-	m.print("%s%sStarted PAUSED. Type r and Enter to allow agents.\n", terminalMenuHelp, m.options)
+func newTerminalMenu(out io.Writer, session *LocalSession, settings *LocalSettings, rootMethod string, check func() (string, error), save func(LocalOptions) error) *terminalMenu {
+	m := &terminalMenu{out: out, session: session, settings: settings, rootMethod: rootMethod, check: check, save: save}
+	m.print("%s%sStarted PAUSED. Type r and Enter to allow agents.\n", terminalMenuHelp, m.describeSettings())
 	return m
 }
 func (m *terminalMenu) print(format string, args ...any) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	fmt.Fprintf(m.out, format, args...)
+}
+func (m *terminalMenu) describeSettings() string {
+	current := m.settings.Get()
+	persistent, root := "off (lease ends after 5 idle minutes)", "off"
+	if current.Persistent {
+		persistent = "on (until the agent releases or you pause/stop)"
+	}
+	if current.Root {
+		root = "on via sudo -n"
+		if m.rootMethod == "process" {
+			root = "on (connector runs as root)"
+		}
+	}
+	return "Persistent session: " + persistent + "\nRoot commands: " + root + "\n"
 }
 func describeStatus(v ConnectorStatus) string {
 	text := v.State
@@ -72,9 +96,29 @@ func (m *terminalMenu) Status(v ConnectorStatus) {
 	m.last, m.seen = v, true
 	fmt.Fprintf(m.out, "[%s] %s\n", time.Now().Format("15:04:05"), describeStatus(v))
 }
+
+// Activity keeps the tool name and outcome only, never arguments or output.
+func (m *terminalMenu) Activity(c Command, err error) {
+	entry := terminalAction{at: time.Now(), agent: c.AgentName, tool: c.Action}
+	if entry.agent == "" {
+		entry.agent = c.AgentID
+	}
+	if err != nil {
+		entry.err = err.Error()
+		if len(entry.err) > 120 {
+			entry.err = entry.err[:120] + "..."
+		}
+	}
+	m.mu.Lock()
+	m.log = append(m.log, entry)
+	if len(m.log) > terminalLogSize {
+		m.log = m.log[len(m.log)-terminalLogSize:]
+	}
+	m.mu.Unlock()
+}
 func (m *terminalMenu) report() {
 	m.mu.Lock()
-	last, seen := m.last, m.seen
+	last, seen, pauseAt := m.last, m.seen, m.pauseAt
 	m.mu.Unlock()
 	_, paused, stopped := m.session.Snapshot()
 	local := "running"
@@ -82,12 +126,110 @@ func (m *terminalMenu) report() {
 		local = "stopped"
 	} else if paused {
 		local = "paused"
+	} else if !pauseAt.IsZero() {
+		local += ", auto-pause in " + time.Until(pauseAt).Round(time.Second).String()
 	}
 	gateway := "not contacted yet"
 	if seen {
 		gateway = describeStatus(last)
 	}
-	m.print("Local: %s | Gateway: %s\n%s", local, gateway, m.options)
+	m.print("Local: %s | Gateway: %s\n%s", local, gateway, m.describeSettings())
+}
+func (m *terminalMenu) showLog() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.log) == 0 {
+		fmt.Fprintln(m.out, "No agent actions yet.")
+		return
+	}
+	for _, e := range m.log {
+		result := "ok"
+		if e.err != "" {
+			result = "error: " + e.err
+		}
+		fmt.Fprintf(m.out, "%s  %-12s %-20s %s\n", e.at.Format("15:04:05"), e.agent, e.tool, result)
+	}
+}
+
+// setAutoPause replaces any earlier timer; zero clears it.
+func (m *terminalMenu) setAutoPause(d time.Duration, action func(string)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.autoPause != nil {
+		m.autoPause.Stop()
+		m.autoPause, m.pauseAt = nil, time.Time{}
+	}
+	if d <= 0 {
+		return
+	}
+	var timer *time.Timer
+	timer = time.AfterFunc(d, func() {
+		m.mu.Lock()
+		current := m.autoPause == timer
+		if current {
+			m.autoPause, m.pauseAt = nil, time.Time{}
+		}
+		m.mu.Unlock()
+		if current {
+			action("pause")
+			m.print("Auto-pause: time is up. Type r to resume.\n")
+		}
+	})
+	m.autoPause, m.pauseAt = timer, time.Now().Add(d)
+}
+
+// parseDuration accepts Go durations (90s, 1h30m) or plain minutes (30).
+func parseDuration(s string) (time.Duration, error) {
+	if n, err := strconv.Atoi(s); err == nil {
+		s = strconv.Itoa(n) + "m"
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("invalid duration %q; use e.g. 30, 90s or 1h30m", s)
+	}
+	return d, nil
+}
+
+// toggle changes a setting at runtime. Ending or starting a persistent
+// session also drops the current lease, so no lease outlives the choice.
+func (m *terminalMenu) toggle(name, value string) {
+	if value != "on" && value != "off" {
+		m.print("Use: %s on|off\n", name)
+		return
+	}
+	next := m.settings.Get()
+	on := value == "on"
+	switch name {
+	case "persist":
+		if next.Persistent == on {
+			m.print("Persistent session already %s.\n", value)
+			return
+		}
+		next.Persistent = on
+		m.settings.Set(next)
+		m.session.Change("kick")
+	case "root":
+		if next.Root == on {
+			m.print("Root commands already %s.\n", value)
+			return
+		}
+		if on {
+			method, err := m.check()
+			if err != nil {
+				m.print("Root stays off: %v\nSet up with: sudo relaydesk sudoers --op enable\n", err)
+				return
+			}
+			m.mu.Lock()
+			m.rootMethod = method
+			m.mu.Unlock()
+		}
+		next.Root = on
+		m.settings.Set(next)
+	}
+	m.print("%s", m.describeSettings())
+	if err := m.save(next); err != nil {
+		m.print("Applied now, but not saved for the next start: %v\n", err)
+	}
 }
 
 // Notify reports Pause/Stop requested through `relaydesk control`.
@@ -97,6 +239,9 @@ func (m *terminalMenu) Notify(ctx context.Context, external <-chan string) {
 		case <-ctx.Done():
 			return
 		case op := <-external:
+			if op == "pause" || op == "stop" {
+				m.setAutoPause(0, nil)
+			}
 			m.print("Local control command: %s\n", op)
 		}
 	}
@@ -111,25 +256,56 @@ func (m *terminalMenu) Read(ctx context.Context, in io.Reader, action func(strin
 		if ctx.Err() != nil {
 			return
 		}
-		switch strings.ToLower(strings.TrimSpace(scanner.Text())) {
+		fields := strings.Fields(strings.ToLower(scanner.Text()))
+		command, arg := "", ""
+		if len(fields) > 0 {
+			command = fields[0]
+		}
+		if len(fields) > 1 {
+			arg = fields[1]
+		}
+		switch command {
 		case "r", "resume":
+			var d time.Duration
+			if arg != "" {
+				var err error
+				if d, err = parseDuration(arg); err != nil {
+					m.print("%v\n", err)
+					continue
+				}
+			}
 			action("resume")
-			m.print("Resumed. Agents must acquire a new lease.\n")
+			m.setAutoPause(d, action)
+			if d > 0 {
+				m.print("Resumed until %s, then auto-pause. Agents must acquire a new lease.\n", time.Now().Add(d).Format("15:04:05"))
+			} else {
+				m.print("Resumed. Agents must acquire a new lease.\n")
+			}
 		case "p", "pause":
+			m.setAutoPause(0, action)
 			action("pause")
 			m.print("Paused. Running work cancelled; completed effects are not undone.\n")
+		case "k", "kick":
+			action("kick")
+			m.print("Current agent dropped; running work cancelled. Agents must acquire again.\n")
 		case "s", "status":
 			m.report()
+		case "l", "log":
+			m.showLog()
+		case "persist", "root":
+			m.toggle(command, arg)
 		case "q", "stop", "quit", "exit":
+			m.setAutoPause(0, action)
 			m.print("Stopping...\n")
 			action("stop")
 			return
 		case "h", "help", "?", "":
 			m.print("%s", terminalMenuHelp)
 		default:
-			m.print("Unknown command. Type h for the menu.\n")
+			m.print("Unknown command %q. Type h for the menu.\n", command)
 		}
 	}
+	m.setAutoPause(0, action)
 	if ctx.Err() == nil {
 		m.print("Terminal input closed; stopping connector.\n")
 		action("lost")

@@ -91,10 +91,13 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 		return e
 	}
 	defer closeControl()
-	o := ConnectorOptions{Session: session, Persistent: opts.Persistent, Root: opts.Root}
+	o := ConnectorOptions{Session: session, Settings: NewLocalSettings(opts)}
 	if terminal {
-		menu := newTerminalMenu(out, session, opts, rootMethod)
+		check := func() (string, error) { return RootMethod(ctx) }
+		save := func(v LocalOptions) error { return saveLocalOptions(config, v) }
+		menu := newTerminalMenu(out, session, o.Settings, rootMethod, check, save)
 		o.Status = menu.Status
+		o.Activity = menu.Activity
 		o.Execute = FrameExecutor(session, localExecutor("terminal", Capabilities))
 		go menu.Notify(ctx, external)
 		go menu.Read(ctx, in, action)
@@ -158,4 +161,14 @@ func localExecutor(control string, capabilities func() []string) func(context.Co
 		}
 		return data, err
 	}
+}
+
+// saveLocalOptions remembers runtime choices for the next start.
+func saveLocalOptions(config string, v LocalOptions) error {
+	c, err := ReadConfig(config)
+	if err != nil {
+		return err
+	}
+	c.Persistent, c.Root = v.Persistent, v.Root
+	return SaveConfig(config, c)
 }

@@ -106,6 +106,16 @@ setelah `r`, input tanpa screenshot ditolak, `p` memblokir, `q` menulis marker,
 input tertutup berhenti tanpa marker. Smoke test binary Linux di pty nyata
 dengan gateway lokal. **Console Windows belum dijalankan.**
 
+## Menu terminal lanjutan (2026-12-11)
+
+Menu menerima `r [durasi]` (auto-pause), `k` (kick lewat generasi lokal baru),
+`l` (20 aksi terakhir tanpa argumen/output), serta `persist on|off` dan
+`root on|off` yang berlaku saat itu juga dan disimpan ke config. Mengubah sesi
+permanen memutus lease yang ada; `root on` dicek dengan `sudo -n`. `relaydesk
+start` adalah alias `connector` dan memakai mode tersimpan; tanpa TTY ia membuka
+window. Tes Go untuk kick/log/auto-pause/toggle/simpan (juga sebagai user
+non-root tanpa sudo), dan uji binary di pty dengan gateway lokal + panggilan MCP.
+
 ## Installer 1 baris (2026-12-11)
 
 `packaging/install.sh` (Linux) dan `packaging/install.ps1` (Windows) mengunduh

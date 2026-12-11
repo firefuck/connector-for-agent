@@ -54,6 +54,9 @@ func startTerminal(t *testing.T, opts LocalOptions) (*Gateway, string, string, *
 	device, id := pairDevice(t, admin)
 	token := agentToken(t, admin, []string{id})
 	config := filepath.Join(t.TempDir(), "connector.json")
+	if e := SaveConfig(config, Config{Gateway: device.URL, ID: id}); e != nil {
+		t.Fatal(e)
+	}
 	in, feed := io.Pipe()
 	t.Cleanup(func() { feed.Close() })
 	out := &syncBuffer{}
@@ -180,5 +183,93 @@ func TestRootCommandsNeedLocalOptIn(t *testing.T) {
 	}
 	if _, e = executeRoot(context.Background(), false, Command{Action: "system_exec_root", Args: map[string]any{"command": "id -u"}}); e == nil || !strings.Contains(e.Error(), "disabled by the local operator") {
 		t.Fatal("root command ran without local opt-in:", e)
+	}
+}
+
+func TestTerminalKickLogAndAutoPause(t *testing.T) {
+	g, token, id, feed, out, _, _ := startTerminal(t, LocalOptions{})
+	io.WriteString(feed, "r\n")
+	eventually(t, "resume", func() bool {
+		_, e := g.Call(token, "session_acquire", map[string]any{"device_id": id})
+		return e == nil
+	})
+	if _, e := g.Call(token, "system_info", map[string]any{"device_id": id}); e != nil {
+		t.Fatal(e)
+	}
+	io.WriteString(feed, "l\n")
+	eventually(t, "log entry", func() bool {
+		return strings.Contains(out.String(), "system_info") && strings.Contains(out.String(), " ok")
+	}, out.String)
+	io.WriteString(feed, "k\n")
+	eventually(t, "kick to drop the lease", func() bool {
+		_, e := g.Call(token, "system_info", map[string]any{"device_id": id})
+		return e != nil && strings.Contains(e.Error(), "session_acquire")
+	})
+	io.WriteString(feed, "r 1s\n")
+	eventually(t, "auto-pause", func() bool { return strings.Contains(out.String(), "Auto-pause") }, out.String)
+	eventually(t, "gateway to see the auto-pause", func() bool {
+		_, e := g.Call(token, "session_acquire", map[string]any{"device_id": id})
+		return e != nil && strings.Contains(e.Error(), "paused")
+	})
+	io.WriteString(feed, "r soon\n")
+	eventually(t, "bad duration refused", func() bool { return strings.Contains(out.String(), "invalid duration") }, out.String)
+}
+
+func TestTerminalTogglesApplyNowAndAreSaved(t *testing.T) {
+	g, token, id, feed, out, config, _ := startTerminal(t, LocalOptions{})
+	io.WriteString(feed, "r\npersist maybe\npersist on\n")
+	eventually(t, "persist on", func() bool { return strings.Contains(out.String(), "Persistent session: on") }, out.String)
+	var granted any
+	eventually(t, "persistent lease", func() bool {
+		var e error
+		granted, e = g.Call(token, "session_acquire", map[string]any{"device_id": id})
+		m, _ := granted.(map[string]any)
+		return e == nil && m["persistent"] == true
+	})
+	if !strings.Contains(out.String(), "Use: persist on|off") {
+		t.Fatal("bad toggle value accepted:", out.String())
+	}
+	if c, e := ReadConfig(config); e != nil || !c.Persistent {
+		t.Fatalf("persist not saved: %+v %v", c, e)
+	}
+	io.WriteString(feed, "persist off\n")
+	eventually(t, "persist off to drop the persistent lease", func() bool {
+		_, e := g.Call(token, "system_info", map[string]any{"device_id": id})
+		return e != nil
+	})
+	if _, e := RootMethod(context.Background()); e != nil {
+		io.WriteString(feed, "root on\n")
+		eventually(t, "root refused without sudo", func() bool { return strings.Contains(out.String(), "Root stays off") }, out.String)
+		if c, _ := ReadConfig(config); c.Root {
+			t.Fatal("unavailable root was saved")
+		}
+		return
+	}
+	if _, e := g.Call(token, "session_acquire", map[string]any{"device_id": id}); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := g.Call(token, "system_exec_root", map[string]any{"device_id": id, "command": "true"}); e == nil {
+		t.Fatal("root command ran while root was off")
+	}
+	io.WriteString(feed, "root on\n")
+	eventually(t, "root on", func() bool {
+		_, e := g.Call(token, "system_exec_root", map[string]any{"device_id": id, "command": "true"})
+		return e == nil
+	})
+	if c, _ := ReadConfig(config); !c.Root || c.Persistent {
+		t.Fatalf("root choice not saved: %+v", c)
+	}
+}
+
+func TestParseDuration(t *testing.T) {
+	for in, want := range map[string]time.Duration{"30": 30 * time.Minute, "90s": 90 * time.Second, "1h30m": 90 * time.Minute} {
+		if got, e := parseDuration(in); e != nil || got != want {
+			t.Fatalf("%s: %v %v", in, got, e)
+		}
+	}
+	for _, bad := range []string{"0", "-5m", "soon"} {
+		if _, e := parseDuration(bad); e == nil {
+			t.Fatalf("accepted %q", bad)
+		}
 	}
 }

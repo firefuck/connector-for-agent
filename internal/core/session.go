@@ -35,6 +35,9 @@ func (s *LocalSession) Change(action string) {
 	case "stop":
 		s.stopped = true
 		s.paused = true
+	case "kick":
+		// A new generation drops every lease and queued job; Pause state
+		// stays as it is.
 	default:
 		s.mu.Unlock()
 		return

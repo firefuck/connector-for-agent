@@ -6,6 +6,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -21,11 +22,34 @@ type ConnectorOptions struct {
 	Status       func(ConnectorStatus)
 	Execute      func(context.Context, Command) (any, error)
 	Capabilities func() []string
-	// Persistent asks the gateway to hold an agent lease until release or a
-	// local Pause/Stop instead of expiring after five idle minutes.
-	Persistent bool
-	// Root enables system_exec_root; RunLocal verifies it before starting.
-	Root bool
+	// Settings are the operator's persistent-session and root choices; they
+	// may change while running. Nil means both off.
+	Settings *LocalSettings
+	// Activity observes each finished action (never its arguments' output).
+	Activity func(Command, error)
+}
+
+// LocalSettings are chosen by the PC operator and read on every poll/action.
+type LocalSettings struct {
+	mu               sync.Mutex
+	persistent, root bool
+}
+
+func NewLocalSettings(o LocalOptions) *LocalSettings {
+	return &LocalSettings{persistent: o.Persistent, root: o.Root}
+}
+func (s *LocalSettings) Get() LocalOptions {
+	if s == nil {
+		return LocalOptions{}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return LocalOptions{Persistent: s.persistent, Root: s.root}
+}
+func (s *LocalSettings) Set(o LocalOptions) {
+	s.mu.Lock()
+	s.persistent, s.root = o.Persistent, o.Root
+	s.mu.Unlock()
 }
 
 func RunConnector(ctx context.Context, c *Client) error {
@@ -44,22 +68,24 @@ func RunConnectorWithOptions(ctx context.Context, c *Client, o ConnectorOptions)
 	execute, capabilities := o.Execute, o.Capabilities
 	o.Execute = func(work context.Context, cmd Command) (any, error) {
 		if cmd.Action == "system_exec_root" {
-			return executeRoot(work, o.Root, cmd)
+			return executeRoot(work, o.Settings.Get().Root, cmd)
 		}
 		data, err := execute(work, cmd)
 		if info, ok := data.(map[string]any); ok && cmd.Action == "system_info" && err == nil {
 			info["capabilities"] = o.Capabilities()
-			info["persistent_session"] = o.Persistent
-			info["root_exec"] = o.Root
+			current := o.Settings.Get()
+			info["persistent_session"] = current.Persistent
+			info["root_exec"] = current.Root
 		}
 		return data, err
 	}
 	o.Capabilities = func() []string {
 		v := capabilities()
-		if o.Root {
+		current := o.Settings.Get()
+		if current.Root {
 			v = append(v, "system_exec_root")
 		}
-		if o.Persistent {
+		if current.Persistent {
 			v = append(v, "persistent_session")
 		}
 		return v
@@ -71,7 +97,7 @@ func RunConnectorWithOptions(ctx context.Context, c *Client, o ConnectorOptions)
 	}
 	body := func() map[string]any {
 		epoch, paused, _ := o.Session.Snapshot()
-		return map[string]any{"platform": runtime.GOOS, "capabilities": o.Capabilities(), "local_epoch": epoch, "paused": paused, "persistent": o.Persistent}
+		return map[string]any{"platform": runtime.GOOS, "capabilities": o.Capabilities(), "local_epoch": epoch, "paused": paused, "persistent": o.Settings.Get().Persistent}
 	}
 	wait := func(d time.Duration) {
 		select {
@@ -176,6 +202,9 @@ func RunConnectorWithOptions(ctx context.Context, c *Client, o ConnectorOptions)
 		data, err := o.Execute(work, poll.Command)
 		if work.Err() != nil {
 			err = work.Err()
+		}
+		if o.Activity != nil {
+			o.Activity(poll.Command, err)
 		}
 		close(finished)
 		cancelWork()
