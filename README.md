@@ -232,6 +232,33 @@ Di dashboard pilih **Tambah PC**, isi nama, lalu **Buat kode pairing**. Salin al
 
 Alamat gateway harus dapat dijangkau dari **PC tujuan**. Jika dashboard dibuka melalui localhost atau port forwarding, jangan langsung memakai alamat localhost itu pada PC lain; ganti dengan alamat privat/TLS yang benar.
 
+### Pasang dengan 1 baris perintah
+
+Hasil **Buat kode pairing** di dashboard juga menampilkan perintah 1 baris yang sudah berisi alamat gateway dan kode. Salin, lalu jalankan di terminal PC tujuan **sebagai user desktop** (bukan sudo/Administrator):
+
+```sh
+# Linux (Debian/Ubuntu amd64)
+curl -fsSL https://raw.githubusercontent.com/firefuck/connector-for-agent/main/packaging/install.sh | sh -s -- --gateway http://10.20.0.10:8787 --code KODE
+```
+
+```powershell
+# Windows x64, PowerShell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/firefuck/connector-for-agent/main/packaging/install.ps1))) -Gateway http://10.20.0.10:8787 -Code KODE
+```
+
+Script mengunduh release terbaru dari GitHub, mencocokkan SHA-256 dengan `SHA256SUMS`, memasang (Linux: paket DEB lewat `sudo apt-get` bila ada apt, selain itu binary portable di `~/.local/bin`; Windows: `%LocalAppData%\RelayDesk` tanpa hak admin), melakukan pairing, lalu membuka menu terminal dalam keadaan Pause. Gateway `http://` non-loopback ditanyakan dulu apakah benar lewat WireGuard (lewati dengan `--wireguard-http` / `-WireguardHttp`). Tanpa kode dan belum pernah pairing, wizard dibuka.
+
+| Linux | Windows | Fungsi |
+| --- | --- | --- |
+| `--persistent` | `-Persistent` | Sesi permanen |
+| `--root` | — | Akses root lewat `sudo -n`; memasang aturan NOPASSWD bila belum ada |
+| `--window` | `-Window` | Pakai window, bukan menu terminal |
+| `--no-start` | `-NoStart` | Pasang/pairing saja |
+| `--portable` | — | Paksa binary portable tanpa DEB |
+| `--version TAG` | `-Version TAG` | Pilih release tertentu |
+
+Checksum berasal dari release yang sama, jadi hanya mendeteksi unduhan rusak/terpotong, bukan membuktikan penerbit. Kode pairing ikut tersimpan di riwayat shell; ia sekali pakai dan kedaluwarsa 10 menit. **Script butuh release yang sudah memuat menu terminal**: release `v0.1.0-preview.2` belum memuatnya dan script akan berhenti dengan pesan jelas. Terbitkan release baru setelah perubahan ini di-merge ke `main`.
+
 ### Windows
 
 Salin `dist/relaydesk.exe` ke PC tujuan, lalu:

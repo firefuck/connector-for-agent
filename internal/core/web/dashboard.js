@@ -68,6 +68,12 @@ function secretField(label, value) {
   copy.onclick = async () => { try { await navigator.clipboard.writeText(value); el('notice').textContent = label + ' disalin.'; } catch { input.focus(); input.select(); el('notice').textContent = 'Teks dipilih. Gunakan Salin / Ctrl+C.'; } };
   row.append(input, copy); group.append(caption, row); el('result').append(group);
 }
+const installBase = 'https://raw.githubusercontent.com/firefuck/connector-for-agent/main/packaging/';
+const shQuote = v => "'" + String(v).replace(/'/g, "'\\''") + "'";
+const psQuote = v => "'" + String(v).replace(/'/g, "''") + "'";
+// One-line installers: download a verified release, pair, start the terminal menu.
+function linuxInstall(gateway, code) { return 'curl -fsSL ' + installBase + 'install.sh | sh -s -- --gateway ' + shQuote(gateway) + ' --code ' + shQuote(code); }
+function windowsInstall(gateway, code) { return '& ([scriptblock]::Create((irm ' + installBase + 'install.ps1))) -Gateway ' + psQuote(gateway) + ' -Code ' + psQuote(code); }
 function showResult(title, help, fields) {
   clearResult(); el('result-title').textContent = title; el('result-help').textContent = help;
   for (const [label, value] of fields) secretField(label, value);
@@ -171,7 +177,7 @@ el('refresh').onclick = task(refresh);
 el('clear-result').onclick = () => closeDrawer();
 el('preset').onchange = updatePolicy;
 el('all-devices').onchange = renderDeviceOptions;
-el('pair-form').onsubmit = task(async () => { const name = el('pcname').value.trim(); if (!name) throw Error('Isi nama PC terlebih dahulu.'); const result = await api('pair', {name}); showResult('Kode pairing untuk ' + name, 'Masukkan di wizard RelayDesk pada PC tujuan. Berlaku sampai ' + new Date(Date.now() + result.expires_in * 1000).toLocaleTimeString('id-ID') + ', sekali pakai. Alamat gateway harus dapat dijangkau PC tujuan.', [['Alamat gateway', location.origin], ['Kode pairing', result.code]]); });
+el('pair-form').onsubmit = task(async () => { const name = el('pcname').value.trim(); if (!name) throw Error('Isi nama PC terlebih dahulu.'); const result = await api('pair', {name}); showResult('Kode pairing untuk ' + name, 'Masukkan di wizard RelayDesk pada PC tujuan, atau jalankan perintah 1 baris di terminal PC tujuan sebagai user desktop (bukan sudo/admin). Berlaku sampai ' + new Date(Date.now() + result.expires_in * 1000).toLocaleTimeString('id-ID') + ', sekali pakai. Alamat gateway harus dapat dijangkau PC tujuan.', [['Alamat gateway', location.origin], ['Kode pairing', result.code], ['Perintah Linux (1 baris)', linuxInstall(location.origin, result.code)], ['Perintah Windows PowerShell (1 baris)', windowsInstall(location.origin, result.code)]]); });
 el('agent-form').onsubmit = task(async () => { const name = el('agentname').value.trim(); const scope = el('all-devices').checked ? ['*'] : selectedDevices(); if (!name || !scope.length) throw Error('Isi nama agent dan pilih minimal satu PC.'); const tools = el('preset').value === 'custom' ? splitTools(el('tools').value) : policies[el('preset').value]; const result = await api('agent', {name, devices: scope, tools}); showResult('Akses baru untuk ' + name, 'Pasang URL MCP dan bearer token di konfigurasi agent. Simpan token sebelum menutup hasil ini.', [['URL MCP', location.origin + '/mcp'], ['ID agent', result.id], ['Token agent', result.token]]); await refresh(); });
 setInterval(() => {
   const browsingList = ['devices', 'agents'].includes(drawerMenu) && !el('drawer').querySelector('details[open]') && !el('drawer').querySelector('.entry:focus-within');

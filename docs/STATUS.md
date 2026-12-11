@@ -106,6 +106,17 @@ setelah `r`, input tanpa screenshot ditolak, `p` memblokir, `q` menulis marker,
 input tertutup berhenti tanpa marker. Smoke test binary Linux di pty nyata
 dengan gateway lokal. **Console Windows belum dijalankan.**
 
+## Installer 1 baris (2026-12-11)
+
+`packaging/install.sh` (Linux) dan `packaging/install.ps1` (Windows) mengunduh
+release, memverifikasi `SHA256SUMS`, memasang, pairing lalu membuka menu terminal.
+Dashboard menampilkan perintahnya pada hasil pairing. Diuji di container sebagai
+user non-root dengan mirror lokal dari `dist/`: pairing + menu terminal di pty,
+checksum rusak ditolak, release preview.2 asli ditolak karena belum punya menu
+terminal. Jalur DEB/apt tidak dijalankan di sini. `install.ps1` hanya diparse dan
+logika checksum-nya dicoba di PowerShell 7 Linux; **belum dijalankan di Windows**.
+Butuh release baru dan merge ke `main` (URL raw menunjuk `main`).
+
 ## Wizard, sesi permanen dan root (2026-12-11)
 
 Belum ada di paket preview. Wizard menanyakan window/menu terminal, sesi
