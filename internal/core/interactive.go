@@ -4,14 +4,34 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"strings"
 )
 
+func isWayland() bool {
+	return runtime.GOOS == "linux" && os.Getenv("XDG_SESSION_TYPE") == "wayland"
+}
+
 // RunInteractiveConnector keeps control UI and backend in child processes with
 // private pipes. No local Resume API or remote Resume MCP tool is provided.
 func RunInteractiveConnector(ctx context.Context, c *Client, config string, headless, autostart bool) error {
+	return runLocalConnector(ctx, c, config, headless, autostart, nil, nil)
+}
+
+// RunTerminalConnector replaces the local window with a text menu on the
+// caller's terminal. Resume is still an explicit local action; the menu is
+// never reachable from the gateway, MCP or the Unix control socket.
+func RunTerminalConnector(ctx context.Context, c *Client, config string, in io.Reader, out io.Writer) error {
+	if isWayland() {
+		return errors.New("GNOME Wayland needs the local control window for portal consent; run without --terminal")
+	}
+	return runLocalConnector(ctx, c, config, false, false, in, out)
+}
+
+func runLocalConnector(ctx context.Context, c *Client, config string, headless, autostart bool, in io.Reader, out io.Writer) error {
+	terminal := in != nil && out != nil
 	marker := config + ".stopped"
 	if autostart {
 		if _, e := os.Stat(marker); e == nil {
@@ -58,7 +78,13 @@ func RunInteractiveConnector(ctx context.Context, c *Client, config string, head
 	}
 	defer closeControl()
 	o := ConnectorOptions{Session: session}
-	if !headless {
+	if terminal {
+		menu := newTerminalMenu(out, session)
+		o.Status = menu.Status
+		o.Execute = FrameExecutor(session, localExecutor("terminal", Capabilities))
+		go menu.Notify(ctx, external)
+		go menu.Read(ctx, in, action)
+	} else if !headless {
 		helper, e := StartNativeHelper(ctx, action)
 		if e != nil {
 			return e
@@ -79,7 +105,7 @@ func RunInteractiveConnector(ctx context.Context, c *Client, config string, head
 		}()
 		o.Status = helper.Status
 		o.Execute = FrameExecutor(session, func(work context.Context, cmd Command) (any, error) {
-			if runtime.GOOS == "linux" && os.Getenv("XDG_SESSION_TYPE") == "wayland" && strings.HasPrefix(cmd.Action, "desktop_") {
+			if isWayland() && strings.HasPrefix(cmd.Action, "desktop_") {
 				args := make(map[string]any, len(cmd.Args))
 				for k, v := range cmd.Args {
 					if k != "frame_id" {
@@ -89,25 +115,33 @@ func RunInteractiveConnector(ctx context.Context, c *Client, config string, head
 				cmd.Args = args
 				return helper.Execute(work, cmd)
 			}
-			data, err := Execute(work, cmd)
-			if cmd.Action == "system_info" && err == nil {
-				if info, ok := data.(map[string]any); ok {
-					info["capabilities"] = o.Capabilities()
-					info["local_control"] = "window"
-					info["desktop_coordinates"] = "Read origin, dimensions, frame_id and coordinate_hint from each screenshot. Wayland coordinates are relative to the selected monitor."
-				}
-			}
-			return data, err
+			return localExecutor("window", o.Capabilities)(work, cmd)
 		})
 		o.Capabilities = func() []string {
 			v := Capabilities()
-			if runtime.GOOS == "linux" && os.Getenv("XDG_SESSION_TYPE") == "wayland" {
+			if isWayland() {
 				v = append(v, "desktop_wayland_portal", "local_pause", "local_stop")
 			}
 			return v
 		}
-	} else if os.Getenv("XDG_SESSION_TYPE") == "wayland" {
+	} else if isWayland() {
 		return errors.New("Wayland desktop requires the local control window; remove --headless")
 	}
 	return RunConnectorWithOptions(ctx, c, o)
+}
+
+// localExecutor reports which local control the user holds so agents know a
+// person can Pause or Stop them at any time.
+func localExecutor(control string, capabilities func() []string) func(context.Context, Command) (any, error) {
+	return func(work context.Context, cmd Command) (any, error) {
+		data, err := Execute(work, cmd)
+		if cmd.Action == "system_info" && err == nil {
+			if info, ok := data.(map[string]any); ok {
+				info["capabilities"] = capabilities()
+				info["local_control"] = control
+				info["desktop_coordinates"] = "Read origin, dimensions, frame_id and coordinate_hint from each screenshot. Wayland coordinates are relative to the selected monitor."
+			}
+		}
+		return data, err
+	}
 }

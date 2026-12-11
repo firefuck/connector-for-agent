@@ -91,7 +91,7 @@ Agent tidak perlu plugin remote desktop terpisah jika host agent sudah mendukung
 | Windows interaktif | Source backend PowerShell/.NET, binary x64 | Belum diuji pada Windows asli; jangan anggap dukungan semua aplikasi sudah tervalidasi |
 | Instalasi Linux | DEB, icon/menu desktop, autostart setelah pairing | Install/remove diuji terisolasi; login/autostart desktop nyata belum diuji |
 | Instalasi Windows | EXE portable, script per-user, source installer Inno Setup + script signing | Build installer/instalasi Windows belum diuji; signature memerlukan sertifikat pemilik |
-| Kontrol lokal | Window GTK/WinForms, Pause/Resume/Stop, indikator, shortcut | GTK diuji di Xvfb; takeover Windows belum diuji; takeover otomatis GNOME tidak tersedia |
+| Kontrol lokal | Window GTK/WinForms, atau menu terminal (`connector --terminal`) untuk X11/Windows; Pause/Resume/Stop, indikator, shortcut | GTK diuji di Xvfb; menu terminal diuji di pty Linux, belum di console Windows; takeover Windows belum diuji; takeover otomatis GNOME tidak tersedia |
 | Sesi terkunci/UAC/RDP disconnected | Belum didukung | Fokus saat ini desktop aktif ketika user bekerja; prompt UAC disetujui lokal |
 
 PC Online hanya berarti connector baru menghubungi gateway, bukan jaminan capture/input siap. Lihat kemampuan perangkat dan hasil tool. Tidak ada Wake-on-LAN, auto-login, video streaming, PTY interaktif atau integrasi DOM/CDP pada versi ini.
@@ -375,7 +375,7 @@ Contoh berikut dijalankan dari root repo pada Linux. Setelah DEB terpasang, `./d
 | `token` | Membuat secret acak |
 | `version`, `help`, `license` | Versi, bantuan dan lisensi tertanam |
 | `doctor` | Diagnosis read-only teks/JSON; tidak mengambil job/lease atau meminta consent |
-| `control --op pause\|stop\|status` | Kontrol lokal Linux melalui Unix socket privat; Resume tetap lewat window |
+| `control --op pause\|stop\|status` | Kontrol lokal Linux melalui Unix socket privat; Resume tetap lewat window atau menu terminal |
 
 ```sh
 relaydesk doctor
@@ -386,6 +386,25 @@ relaydesk control --op pause  # Linux, tanpa koneksi gateway
 `doctor --json` memakai schema versi 1 dan exit code 0 jika semua check ready, 1 jika ada check belum siap/terverifikasi. Pada GUI, `needs_consent`/`unknown` normal untuk probe yang tidak mengambil screenshot. URL/token dan raw error gateway tidak dicetak. `--config` memilih pairing custom.
 
 Connector normal menampilkan window dan mulai Pause. Opsi `connector --headless` khusus tes X11/shell tanpa window; GNOME Wayland menolaknya. Jangan memakai mode itu untuk acceptance kontrol lokal. Opsi `--autostart` menghormati marker Stop lokal; start manual memulai sesi baru yang dijeda.
+
+### Menu terminal tanpa window
+
+Kalau tidak mau membuka window kontrol, jalankan connector dengan menu teks di terminal/console sesi desktop yang sama:
+
+```sh
+relaydesk connector --terminal
+# Windows: .elaydesk.exe connector --terminal
+```
+
+| Ketik + Enter | Fungsi |
+| --- | --- |
+| `r` | Resume: agent boleh acquire lease baru |
+| `p` | Pause: batalkan pekerjaan berjalan dan blokir agent |
+| `s` | Status lokal dan gateway (idle/viewing/controlling/shell/files, agent pemegang lease) |
+| `q` | Stop: putuskan koneksi dan tulis marker Stop seperti tombol Stop |
+| `h` | Tampilkan menu |
+
+Menu mulai Pause dan mencetak baris status setiap kali status berubah. Resume tetap hanya dari keyboard lokal; tidak ada Resume lewat MCP, gateway atau `control`. Terminal tetap harus terbuka: menutup terminal/console menghentikan connector (tanpa marker Stop), Ctrl+C memutus koneksi. Frame guard screenshot-sebelum-input tetap berlaku. Batasan: stdin harus terminal interaktif, tidak bisa digabung dengan `--headless`/`--autostart`, dan **GNOME Wayland menolak mode ini** karena consent portal butuh window lokal. Di Windows, mode terminal tidak memasang shortcut Ctrl+Alt+P, hook takeover input fisik, maupun Pause otomatis saat lock/disconnect — itu fitur window WinForms; pakai `p` untuk Pause. Pada X11, connector tetap harus punya `DISPLAY` sesi desktop.
 
 ### Admin CLI
 

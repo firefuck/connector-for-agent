@@ -58,6 +58,7 @@ func mainRun() error {
 	jsonOutput := f.Bool("json", false, "Machine-readable diagnosis")
 	headless := f.Bool("headless", false, "Run without the local window (X11/shell testing only)")
 	autostart := f.Bool("autostart", false, "Respect a previous local Stop")
+	terminal := f.Bool("terminal", false, "Use a text menu in this terminal instead of the local window (X11/Windows)")
 	gateway := f.String("gateway", os.Getenv("RELAYDESK_GATEWAY"), "Gateway URL")
 	wg := f.Bool("wireguard-http", os.Getenv("RELAYDESK_WIREGUARD_HTTP") == "1", "Allow HTTP over your WireGuard network")
 	config := f.String("config", core.DefaultConfig(), "Connector credential file")
@@ -166,6 +167,16 @@ func mainRun() error {
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithTimeout(ctx, *duration)
 			defer cancel()
+		}
+		if *terminal {
+			if *headless || *autostart {
+				return errors.New("--terminal cannot be combined with --headless or --autostart")
+			}
+			if info, se := os.Stdin.Stat(); se != nil || info.Mode()&os.ModeCharDevice == 0 {
+				return errors.New("--terminal needs an interactive terminal on stdin")
+			}
+			fmt.Fprintln(os.Stderr, "Connecting device:", cfg.ID, "— type q to stop, Ctrl+C to disconnect")
+			return core.RunTerminalConnector(ctx, c, *config, os.Stdin, os.Stdout)
 		}
 		fmt.Fprintln(os.Stderr, "Connecting device:", cfg.ID, "— Ctrl+C to disconnect")
 		return core.RunInteractiveConnector(ctx, c, *config, *headless, *autostart)

@@ -184,6 +184,7 @@ mode itu. Jangan memakai mode tes tersebut untuk memenuhi acceptance kontrol lok
 | Pause file/input | Pause saat aksi antre/aktif | Aksi berikutnya ditolak; efek yang sudah terjadi tidak di-undo |
 | Offline Stop | Putuskan gateway, tekan Stop | Connector berhenti tanpa menunggu gateway; pairing tetap ada |
 | Autostart | Stop lalu jalankan `connector --autostart` | Tidak memulai ulang; start manual membuka window Pause lagi |
+| Menu terminal | `connector --terminal`; acquire sebelum `r`, lalu `r`, `p`, `s`, `q`; ulangi dengan menutup console | Awal Pause dan acquire ditolak; `r` mengizinkan lease baru; `p` membatalkan job; `q` menulis marker Stop; tutup console menghentikan connector tanpa marker. Windows: tidak ada Ctrl+Alt+P/takeover di mode ini |
 | Takeover Windows | Resume; gerakkan mouse/ketik fisik | Pause; injeksi agent sendiri tidak Pause; catat bila driver berbeda |
 | Shortcut | Uji kombinasi dari aplikasi lain | Pause bekerja atau kegagalan/conflict tercatat; fallback tombol tersedia |
 | Lock/unlock | Lock saat kontrol, lalu unlock | Tidak mengirim input ke desktop lock; GNOME perlu Resume/consent baru |

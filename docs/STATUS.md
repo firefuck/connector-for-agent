@@ -91,6 +91,21 @@ Tambahan pada tanggal yang sama (juga mulai `v0.1.0-preview.2`):
 - Workflow Pylint diganti CI Go (gofmt, vet Linux/Windows, test race, build).
   Belum pernah berjalan di GitHub: Actions masih terblokir billing.
 
+## Menu terminal connector (2026-12-11)
+
+Belum ada di paket preview. `relaydesk connector --terminal` mengganti window
+kontrol dengan menu teks (r Resume, p Pause, s Status, q Stop, h Help) pada
+terminal yang sama. Mulai Pause, Resume hanya dari stdin terminal lokal, frame
+guard tetap aktif, `system_info.local_control` bernilai `terminal`. Stop menulis
+marker; EOF/terminal tertutup berhenti tanpa marker. Ditolak pada GNOME Wayland,
+tanpa TTY, atau bersama `--headless`/`--autostart`. Di Windows mode ini tidak
+memiliki shortcut Ctrl+Alt+P, hook takeover maupun session guard WinForms.
+
+Tes Go (gateway nyata via httptest): agent ditolak sebelum Resume, acquire
+setelah `r`, input tanpa screenshot ditolak, `p` memblokir, `q` menulis marker,
+input tertutup berhenti tanpa marker. Smoke test binary Linux di pty nyata
+dengan gateway lokal. **Console Windows belum dijalankan.**
+
 ## Publikasi paket
 
 [Prerelease v0.1.0-preview.2](https://github.com/firefuck/connector-for-agent/releases/tag/v0.1.0-preview.2)
