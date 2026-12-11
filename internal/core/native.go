@@ -121,6 +121,8 @@ func (h *NativeHelper) Close() {
 		_ = h.cmd.Process.Kill()
 	}
 }
+
+// Send queues a droppable message (status) and never blocks.
 func (h *NativeHelper) Send(v any) bool {
 	select {
 	case <-h.done:
@@ -128,6 +130,24 @@ func (h *NativeHelper) Send(v any) bool {
 	case h.queue <- v:
 		return true
 	default:
+		return false
+	}
+}
+
+// SendWait queues a message that must not be dropped (pause, stop, execute,
+// cancel). A burst of status updates must not look like a dead helper; it
+// fails only when the helper is gone, ctx ends or the queue stays full.
+func (h *NativeHelper) SendWait(ctx context.Context, v any) bool {
+	timer := time.NewTimer(helperSendTimeout)
+	defer timer.Stop()
+	select {
+	case <-h.done:
+		return false
+	case h.queue <- v:
+		return true
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
 		return false
 	}
 }
@@ -139,7 +159,7 @@ func (h *NativeHelper) Execute(ctx context.Context, c Command) (any, error) {
 	h.pending[id] = ch
 	h.mu.Unlock()
 	defer func() { h.mu.Lock(); delete(h.pending, id); h.mu.Unlock() }()
-	if !h.Send(map[string]any{"op": "execute", "id": id, "action": c.Action, "args": c.Args}) {
+	if !h.SendWait(ctx, map[string]any{"op": "execute", "id": id, "action": c.Action, "args": c.Args}) {
 		return nil, errors.New("desktop helper unavailable")
 	}
 	select {
@@ -151,7 +171,7 @@ func (h *NativeHelper) Execute(ctx context.Context, c Command) (any, error) {
 	case <-h.done:
 		return nil, errors.New("desktop helper stopped")
 	case <-ctx.Done():
-		if !h.Send(map[string]any{"op": "cancel", "id": id}) {
+		if !h.SendWait(context.Background(), map[string]any{"op": "cancel", "id": id}) {
 			h.Close()
 		}
 		return nil, ctx.Err()

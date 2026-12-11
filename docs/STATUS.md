@@ -125,6 +125,13 @@ perintah menu agar tidak membatalkan perintah yang baru diketik; cancel root tid
 lagi mengirim SIGKILL tertunda ke grup PID yang mungkin sudah dipakai ulang (cancel
 child root tetap diuji sebagai user non-root dengan sudo nyata).
 
+Lanjutan: helper Wayland menolak Resume yang sudah usang karena Pause sebelum atau
+selama permintaan consent (tes Gio + fake portal); wizard menyimpan pilihan hanya
+setelah connector memegang lock, jadi instance kedua tidak menimpa setelan yang
+sedang berjalan (tes Go + pty); pesan pause/stop/execute/cancel ke helper menunggu
+ruang antrean hingga 2 detik alih-alih dianggap helper mati saat antrean status
+penuh (tes Go). Consent GNOME asli belum diuji.
+
 ## Installer 1 baris (2026-12-11)
 
 `packaging/install.sh` (Linux) dan `packaging/install.ps1` (Windows) mengunduh
