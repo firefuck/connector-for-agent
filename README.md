@@ -426,15 +426,22 @@ relaydesk connector --terminal --persistent --root   # Linux, sesi permanen + ro
 # Windows: .\relaydesk.exe connector --terminal --persistent
 ```
 
-Wizard menyimpan pilihan di file config. Start berikutnya cukup Enter untuk memakai pilihan yang sama, atau ketik `c` untuk mengubah. Flag `--persistent`/`--root` pada `connector` menimpa pilihan tersimpan (`--root=false` mematikan).
+Wizard menyimpan pilihan di file config. Start berikutnya cukup Enter untuk memakai pilihan yang sama, atau ketik `c` untuk mengubah. `relaydesk start` (alias `connector`) juga memakai pilihan tersimpan, termasuk menu terminal. Flag menimpa pilihan tersimpan: `--terminal`, `--window`, `--persistent`, `--root` (`--root=false` mematikan). Kalau menu terminal tersimpan tapi tidak ada terminal interaktif (misalnya autostart), connector membuka window.
 
 | Ketik + Enter | Fungsi |
 | --- | --- |
 | `r` | Resume: agent boleh acquire lease baru |
+| `r 30m` / `r 30` / `r 1h30m` | Resume lalu Pause otomatis setelah durasi itu (angka saja = menit) |
 | `p` | Pause: batalkan pekerjaan berjalan dan blokir agent |
-| `s` | Status lokal dan gateway (idle/viewing/controlling/shell/files, agent pemegang lease) |
+| `k` | Kick: putus agent yang sedang memegang PC tanpa Pause; ia harus acquire lagi |
+| `s` | Status lokal, sisa waktu auto-pause, status gateway dan pengaturan |
+| `l` | 20 aksi agent terakhir: jam, agent, tool, ok/error (tanpa argumen/output) |
+| `persist on\|off` | Nyalakan/matikan sesi permanen saat itu juga; lease yang ada diputus |
+| `root on\|off` | Nyalakan/matikan `system_exec_root`; `on` dicek dulu dengan `sudo -n` |
 | `q` | Stop: putuskan koneksi dan tulis marker Stop seperti tombol Stop |
 | `h` | Tampilkan menu |
+
+Perubahan `persist`/`root` langsung berlaku dan disimpan di config untuk start berikutnya.
 
 Menu mulai Pause dan mencetak baris status setiap kali status berubah. Resume tetap hanya dari keyboard lokal; tidak ada Resume lewat MCP, gateway atau `control`. Terminal tetap harus terbuka: menutup terminal/console menghentikan connector (tanpa marker Stop), Ctrl+C memutus koneksi. Frame guard screenshot-sebelum-input tetap berlaku. Batasan: stdin harus terminal interaktif, tidak bisa digabung dengan `--headless`/`--autostart`, dan **GNOME Wayland menolak mode ini** karena consent portal butuh window lokal. Di Windows, mode terminal tidak memasang shortcut Ctrl+Alt+P, hook takeover input fisik, maupun Pause otomatis saat lock/disconnect — itu fitur window WinForms; pakai `p` untuk Pause. Pada X11, connector tetap harus punya `DISPLAY` sesi desktop.
 

@@ -185,6 +185,7 @@ mode itu. Jangan memakai mode tes tersebut untuk memenuhi acceptance kontrol lok
 | Offline Stop | Putuskan gateway, tekan Stop | Connector berhenti tanpa menunggu gateway; pairing tetap ada |
 | Autostart | Stop lalu jalankan `connector --autostart` | Tidak memulai ulang; start manual membuka window Pause lagi |
 | Install 1 baris | Salin perintah Linux/Windows dari hasil pairing dashboard, jalankan sebagai user desktop | Release terunduh dan checksum cocok, pairing sukses, menu terminal Pause muncul; release lama ditolak dengan pesan jelas |
+| Menu lanjutan | `r 2m`, agent acquire, `k`, `l`, `persist on`, `root on`, tunggu auto-pause | Kick memaksa acquire ulang; log tanpa isi perintah; toggle tersimpan; setelah 2 menit Pause |
 | Wizard mode | Jalankan tanpa argumen, pilih 2, lalu start lagi dan tekan Enter | Menu terminal terbuka; start kedua memakai pilihan tersimpan |
 | Sesi permanen | `--persistent`; agent A acquire, tunggu >5 menit idle; agent B acquire | B tetap ditolak; setelah `p` lalu `r`, lease A hilang dan B dapat acquire |
 | Root sudo | `sudo relaydesk sudoers --op enable`, `--root`; `system_exec_root` `id -u` lalu Pause saat `sleep 60` | Output `0`; Pause menghentikan proses root; tanpa izin tool atau tanpa `--root` ditolak |

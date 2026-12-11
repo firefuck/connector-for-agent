@@ -49,18 +49,22 @@ func mainRun() error {
 		fmt.Print(relaydesk.NoticeText(), relaydesk.LicenseText())
 		return nil
 	case "help", "--help", "-h":
-		fmt.Println(relaydesk.Name + ": gateway | pair | connector | control | sudoers | doctor | admin | mcp | token | version | license\nRun a command with --help for flags. No arguments starts the pairing wizard.")
+		fmt.Println(relaydesk.Name + ": gateway | pair | connector (alias: start) | control | sudoers | doctor | admin | mcp | token | version | license\nRun a command with --help for flags. No arguments starts the pairing wizard.")
 		return nil
 	case "token":
 		fmt.Println(core.Secret())
 		return nil
 	}
+	if os.Args[1] == "start" {
+		os.Args[1] = "connector" // short alias
+	}
 	f := flag.NewFlagSet(os.Args[1], flag.ContinueOnError)
 	jsonOutput := f.Bool("json", false, "Machine-readable diagnosis")
 	headless := f.Bool("headless", false, "Run without the local window (X11/shell testing only)")
 	autostart := f.Bool("autostart", false, "Respect a previous local Stop")
-	terminal := f.Bool("terminal", false, "Use a text menu in this terminal instead of the local window (X11/Windows)")
+	terminal := f.Bool("terminal", false, "Use a text menu in this terminal instead of the local window (X11/Windows; default: saved wizard choice)")
 	persistent := f.Bool("persistent", false, "Hold agent sessions until release or local Pause/Stop (default: saved wizard choice)")
+	window := f.Bool("window", false, "Use the local window even when the terminal menu was saved")
 	root := f.Bool("root", false, "Allow system_exec_root via passwordless sudo, Linux only (default: saved wizard choice)")
 	gateway := f.String("gateway", os.Getenv("RELAYDESK_GATEWAY"), "Gateway URL")
 	wg := f.Bool("wireguard-http", os.Getenv("RELAYDESK_WIREGUARD_HTTP") == "1", "Allow HTTP over your WireGuard network")
@@ -176,25 +180,39 @@ func mainRun() error {
 		if e != nil {
 			return e
 		}
+		// Saved wizard/menu choices apply unless a flag says otherwise.
 		opts := core.LocalOptions{Persistent: cfg.Persistent, Root: cfg.Root}
+		useTerminal := cfg.Control == "terminal" && !*headless && !*autostart
 		f.Visit(func(v *flag.Flag) {
 			switch v.Name {
 			case "persistent":
 				opts.Persistent = *persistent
 			case "root":
 				opts.Root = *root
+			case "terminal":
+				useTerminal = *terminal
+			case "window":
+				useTerminal = !*window
 			}
 		})
+		interactive := false
+		if info, se := os.Stdin.Stat(); se == nil && info.Mode()&os.ModeCharDevice != 0 {
+			interactive = true
+		}
+		if useTerminal && !interactive && !*terminal {
+			fmt.Fprintln(os.Stderr, "Saved terminal menu needs an interactive terminal; opening the local window instead")
+			useTerminal = false
+		}
 		if *duration > 0 {
 			var cancel context.CancelFunc
 			ctx, cancel = context.WithTimeout(ctx, *duration)
 			defer cancel()
 		}
-		if *terminal {
+		if useTerminal {
 			if *headless || *autostart {
 				return errors.New("--terminal cannot be combined with --headless or --autostart")
 			}
-			if info, se := os.Stdin.Stat(); se != nil || info.Mode()&os.ModeCharDevice == 0 {
+			if !interactive {
 				return errors.New("--terminal needs an interactive terminal on stdin")
 			}
 			fmt.Fprintln(os.Stderr, "Connecting device:", cfg.ID, "— type q to stop, Ctrl+C to disconnect")
