@@ -369,13 +369,13 @@ func TestTerminalNotifyKeepsAutoPauseSetAfterExternalPause(t *testing.T) {
 	session := NewLocalSession(true)
 	m := newTerminalMenu(out, session, NewLocalSettings(LocalOptions{}), "", nil, nil)
 	hasTimer := func() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.autoPause != nil }
-	ch := make(chan string, 1)
+	notices := newLocalNotices()
 
 	// Normal case: an external pause while running clears the timer.
 	m.command("r", "30m", session.Change)
 	session.Change("pause")
-	ch <- "pause"
-	go m.Notify(ctx, ch)
+	notices.Post("pause")
+	go m.Notify(ctx, notices)
 	eventually(t, "first notice", func() bool { return strings.Count(out.String(), "Local control command") == 1 }, out.String)
 	if hasTimer() {
 		t.Fatal("external pause left the auto-pause timer running")
@@ -385,9 +385,9 @@ func TestTerminalNotifyKeepsAutoPauseSetAfterExternalPause(t *testing.T) {
 	cancel()
 	ctx, cancel = context.WithCancel(context.Background())
 	defer cancel()
-	late := make(chan string, 1)
+	late := newLocalNotices()
 	session.Change("pause")
-	late <- "pause"
+	late.Post("pause")
 	m.command("r", "30m", session.Change)
 	go m.Notify(ctx, late)
 	eventually(t, "second notice", func() bool { return strings.Count(out.String(), "Local control command") == 2 }, out.String)

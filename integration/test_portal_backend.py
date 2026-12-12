@@ -58,4 +58,30 @@ class BackendTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'cancelled'):self.portal.execute('desktop_screenshot',{},cancel)
         self.assertEqual(self.calls,[])
 
+class TeardownTest(unittest.TestCase):
+    def test_close_waits_for_running_job_and_its_release(self):
+        # Pause then Resume while a click is between press and release: the
+        # restart's close() must wait, and the release must reach the old session.
+        p=helper.Portal.__new__(helper.Portal);events=[];pressed=threading.Event();go=threading.Event()
+        p.Gst=Gst;p.cancel=threading.Event();p.session='/session/old';p.stream=42;p.logical=(400,300)
+        p.frame_size=(800,600);p.frame_id='f';p.frame_time=time.monotonic();p.fd=p.closed_subscription=None
+        p.sink=type('Sink',(),{'emit':lambda self,*a:None})()
+        p.pipeline=type('Pipeline',(),{'set_state':lambda self,state:events.append(('pipeline_null',None))})()
+        def call(interface,method,signature,args,path=None):
+            events.append((method,path) if method=='Close' else (method,args[0],args[-1]))
+            if method=='NotifyPointerButton' and args[-1]==1:pressed.set();go.wait(5)
+        p.call=call;cancelled=threading.Event();errors=[]
+        def job():
+            try:p.execute('desktop_click',{'x':10,'y':10},cancelled)
+            except RuntimeError as e:errors.append(str(e))
+        worker=threading.Thread(target=job);worker.start();self.assertTrue(pressed.wait(5))
+        cancelled.set();p.cancel.set()
+        closer=threading.Thread(target=p.close);closer.start();time.sleep(.3)
+        self.assertTrue(closer.is_alive(),'close() tore down the portal under a running job')
+        go.set();worker.join(5);closer.join(5);self.assertFalse(closer.is_alive())
+        self.assertTrue(errors and 'cancelled' in errors[0])
+        self.assertEqual([e for e in events if e[0]!='NotifyPointerMotionAbsolute'],[('NotifyPointerButton','/session/old',1),
+            ('NotifyPointerButton','/session/old',0),('pipeline_null',None),('Close','/session/old')])
+        self.assertIsNone(p.session);self.assertIsNone(p.pipeline)
+
 if __name__=='__main__':unittest.main()

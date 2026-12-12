@@ -140,9 +140,17 @@ penuh (tes Go). Consent GNOME asli belum diuji.
 lagi menghapus timer auto-pause yang dipasang operator lewat `r 30m` setelah
 Pause itu: `Notify` hanya menghapus timer bila sesi masih paused. Keduanya punya
 tes regresi; `go test -race -count=2 ./...`, `go vet` dan `packaging/build.sh`
-bersih. Belum diperbaiki: op ke jendela helper bisa terbuang saat antrean
-`external` penuh, dan helper Wayland bisa menutup portal saat Resume cepat
-sementara aksi lama masih berjalan.
+bersih.
+
+Pause/Stop dari `relaydesk control` tidak lagi bisa terbuang saat jendela atau
+menu sibuk: antrean `external` (4 slot, dibuang saat penuh) diganti
+`localNotices` yang menyimpan notice terakhir tanpa memblok, dan Stop tidak
+tertimpa Pause sesudahnya (tes Go). Helper Wayland memegang lock selama satu
+job, jadi Pause lalu Resume cepat tidak lagi menutup pipeline/fd/sesi portal di
+bawah job yang masih berjalan; tombol/tuts yang ditekan dilepas di sesi lama
+dulu. Tes `integration/test_portal_backend.py` (TeardownTest) hanya dijalankan
+dengan stub `gi` karena di sini tidak ada typelib Gtk/Gst; **belum diuji di
+GNOME Wayland asli, portal, PipeWire maupun GStreamer.**
 
 ## Installer 1 baris (2026-12-11)
 
