@@ -3,7 +3,9 @@ package core
 import (
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -22,12 +24,23 @@ type authFailures struct {
 	count int
 }
 
+// clientAddress names the budget a request is charged to. IPv6 hosts usually
+// control a whole /64, so per-address budgets there would let one machine
+// rotate source addresses without limit; IPv4-mapped addresses count as IPv4.
 func clientAddress(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
 	}
-	return host
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	addr = addr.Unmap().WithZone("")
+	if addr.Is4() {
+		return addr.String()
+	}
+	return netip.PrefixFrom(addr, 64).Masked().String()
 }
 
 // retryAfter returns how long the client stays blocked, or zero.
@@ -79,7 +92,7 @@ func (g *Gateway) authFailed(r *http.Request) {
 	client := clientAddress(r)
 	if g.limiter.fail(client, time.Now()) {
 		g.mu.Lock()
-		g.log("auth_blocked", client, "", r.URL.Path)
+		g.log("auth_blocked", client, "", boundedAuditText(r.URL.Path))
 		g.mu.Unlock()
 	}
 }
@@ -93,4 +106,14 @@ func (g *Gateway) authBlocked(w http.ResponseWriter, r *http.Request) bool {
 	w.Header().Set("Retry-After", strconv.Itoa(int(left/time.Second)+1))
 	fail(w, 429, "too many failed authentication attempts; retry later")
 	return true
+}
+
+// boundedAuditText limits text an unauthenticated client controls. Long values
+// would let a few blocked clients rotate the whole audit history away.
+func boundedAuditText(s string) string {
+	const limit = 64
+	if len(s) <= limit {
+		return s
+	}
+	return strings.ToValidUTF8(s[:limit], "") + "..."
 }

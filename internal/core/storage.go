@@ -3,6 +3,7 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 // Replace through a private, unpredictable file. WriteFile on an existing path
@@ -23,5 +24,27 @@ func writePrivateFile(path string, data []byte) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	return os.Rename(f.Name(), path)
+	if err = os.Rename(f.Name(), path); err != nil {
+		return err
+	}
+	// The rename is durable only once the directory entry reaches the disk.
+	// Without this a crash can restore the previous state, for example a
+	// device or agent that the admin was already told is revoked.
+	return syncDirectory(filepath.Dir(path))
+}
+
+// syncDirectory is a variable so tests can observe and fail it.
+var syncDirectory = func(dir string) error {
+	if runtime.GOOS == "windows" {
+		return nil // NTFS commits renames itself; directory handles cannot be flushed.
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	err = d.Sync()
+	if closeErr := d.Close(); err == nil {
+		err = closeErr
+	}
+	return err
 }

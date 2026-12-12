@@ -23,8 +23,14 @@ if (-not $Version) {
  $Version = @($releases)[0].tag_name
  if (-not $Version) { throw 'Could not find the newest release; pass -Version TAG' }
 }
+# The tag becomes part of a URL path; reject anything but tag characters.
+if ($Version -notmatch '^[0-9A-Za-z_+][0-9A-Za-z._+-]*$' -or $Version.Contains('..')) { throw "Invalid release tag: $Version" }
 $base = $env:RELAYDESK_DOWNLOAD_BASE
 if (-not $base) { $base = "https://github.com/$repo/releases/download/$Version" }
+# SHA256SUMS comes from the same place, so the transport must be trusted.
+if ($base -notmatch '^https://' -and $base -notmatch '^http://(127\.0\.0\.1|localhost|\[::1\])([:/]|$)') {
+ throw 'RELAYDESK_DOWNLOAD_BASE must be an https:// URL or a loopback http:// mirror'
+}
 
 $dir = Join-Path $env:LOCALAPPDATA 'RelayDesk'
 $exe = Join-Path $dir 'relaydesk.exe'

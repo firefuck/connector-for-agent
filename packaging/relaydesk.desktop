@@ -2,8 +2,8 @@
 Type=Application
 Name=RelayDesk Connector
 Comment=Connect this desktop to your agent gateway
-Exec=relaydesk
-TryExec=relaydesk
+Exec=/usr/bin/relaydesk
+TryExec=/usr/bin/relaydesk
 Icon=relaydesk
 Terminal=true
 Categories=Network;RemoteAccess;

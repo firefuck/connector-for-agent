@@ -76,6 +76,19 @@ func (m *terminalMenu) describeSettings() string {
 	}
 	return "Persistent session: " + persistent + "\nRoot commands: " + root + "\n"
 }
+
+// printable replaces terminal control characters (C0, DEL, C1) in text from
+// the gateway or an agent, so names, tool names and error text (which can
+// hold an agent-supplied path) cannot move the cursor, clear the screen or
+// fake a local status line in the operator's terminal.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 32 || (r >= 127 && r <= 159) {
+			return ' '
+		}
+		return r
+	}, s)
+}
 func describeStatus(v ConnectorStatus) string {
 	text := v.State
 	if v.AgentName != "" || v.AgentID != "" {
@@ -88,7 +101,7 @@ func describeStatus(v ConnectorStatus) string {
 	if v.DeviceName != "" {
 		text += ", device: " + v.DeviceName
 	}
-	return text
+	return printable(text)
 }
 func (m *terminalMenu) Status(v ConnectorStatus) {
 	m.mu.Lock()
@@ -150,7 +163,7 @@ func (m *terminalMenu) showLog() {
 		if e.err != "" {
 			result = "error: " + e.err
 		}
-		fmt.Fprintf(m.out, "%s  %-12s %-20s %s\n", e.at.Format("15:04:05"), e.agent, e.tool, result)
+		fmt.Fprintf(m.out, "%s  %-12s %-20s %s\n", e.at.Format("15:04:05"), printable(e.agent), printable(e.tool), printable(result))
 	}
 }
 

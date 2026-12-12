@@ -48,9 +48,11 @@ done
 [ "$(id -u)" -ne 0 ] || [ -z "${SUDO_USER:-}" ] || die "do not run this with sudo; run it as your desktop user"
 [ -n "$code" ] && [ -z "$gateway" ] && die "--code needs --gateway"
 command -v sha256sum >/dev/null || die "sha256sum is required"
+# HTTPS only, also across redirects; a loopback mirror may use http (below).
+proto='=https'
 if command -v curl >/dev/null; then
-	fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }
-	fetch_text() { curl -fsSL --retry 3 "$1"; }
+	fetch() { curl -fsSL --proto "$proto" --tlsv1.2 --retry 3 -o "$2" "$1"; }
+	fetch_text() { curl -fsSL --proto '=https' --tlsv1.2 --retry 3 "$1"; }
 elif command -v wget >/dev/null; then
 	fetch() { wget -q -O "$2" "$1"; }
 	fetch_text() { wget -q -O - "$1"; }
@@ -64,10 +66,21 @@ if [ -z "$version" ]; then
 		sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n 1)
 	[ -n "$version" ] || die "could not find the newest release; pass --version TAG"
 fi
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT INT TERM
+# The tag becomes part of a URL path; reject anything but tag characters.
+case $version in
+-* | *..* | *[!0-9A-Za-z._+-]*) die "invalid release tag: $version" ;;
+esac
 # RELAYDESK_DOWNLOAD_BASE points at a mirror holding the same release files.
+# SHA256SUMS comes from the same place, so the transport must be trusted.
 base=${RELAYDESK_DOWNLOAD_BASE:-"https://github.com/$REPO/releases/download/$version"}
+case $base in
+https://*) ;;
+http://127.0.0.1[:/]* | http://localhost[:/]* | "http://[::1]"[:/]*) proto='=http,https' ;;
+*) die "RELAYDESK_DOWNLOAD_BASE must be an https:// URL or a loopback http:// mirror" ;;
+esac
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 130' INT TERM
 fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || die "release $version not found"
 asset=$(sed -n 's/^[0-9a-f]\{64\}  \(relaydesk_[0-9A-Za-z.~+-]*_amd64\.deb\)$/\1/p' "$tmp/SHA256SUMS" | head -n 1)
 if [ "$portable" -eq 1 ] || [ -z "$asset" ] || ! command -v apt-get >/dev/null; then

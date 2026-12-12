@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"relaydesk"
 	"strings"
+	"sync"
 )
 
 func Tools() []map[string]any {
@@ -177,7 +178,11 @@ func (g *Gateway) mcp(w http.ResponseWriter, r *http.Request) {
 	}
 	g.mcpRequests[trackedID] = cancel
 	g.mu.Unlock()
-	defer func() { g.mu.Lock(); delete(g.mcpRequests, trackedID); g.mu.Unlock() }()
+	// Free the shared slot before writing: a client that stops reading its
+	// responses must not exhaust maxMCPRequests for every other agent.
+	var untrack sync.Once
+	release := func() { untrack.Do(func() { g.mu.Lock(); delete(g.mcpRequests, trackedID); g.mu.Unlock() }) }
+	defer release()
 	var result any
 	switch req.Method {
 	case "initialize":
@@ -192,10 +197,12 @@ func (g *Gateway) mcp(w http.ResponseWriter, r *http.Request) {
 			Arguments map[string]any `json:"arguments"`
 		}
 		if json.Unmarshal(req.Params, &p) != nil || p.Name == "" {
+			release()
 			rpcError(w, 200, req.ID, -32602, "invalid params")
 			return
 		}
 		if err := validateTool(p.Name, p.Arguments); err != nil {
+			release()
 			rpcError(w, 200, req.ID, -32602, err.Error())
 			return
 		}
@@ -217,9 +224,11 @@ func (g *Gateway) mcp(w http.ResponseWriter, r *http.Request) {
 			result = map[string]any{"content": []any{map[string]string{"type": "text", "text": string(b)}}}
 		}
 	default:
+		release()
 		rpcError(w, 200, req.ID, -32601, "unknown method")
 		return
 	}
+	release()
 	reply(w, 200, map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
 }
 

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os/exec"
-	"strings"
 	"time"
 	"unicode/utf16"
 )
@@ -47,7 +46,7 @@ func itoa(n int) string {
 	return string(b)
 }
 func openURL(ctx context.Context, u string) (any, error) {
-	result, e := run(ctx, ps(ctx, "$ErrorActionPreference='Stop'; Start-Process -FilePath '"+strings.ReplaceAll(u, "'", "''")+"'"))
+	result, e := run(ctx, ps(ctx, powershellOpenURL(u)))
 	if e == nil && result["exit_code"] != 0 {
 		return nil, errors.New(result["output"].(string))
 	}

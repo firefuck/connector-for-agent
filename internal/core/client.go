@@ -38,7 +38,24 @@ func NewClient(raw, token string, wireguard bool) (*Client, error) {
 	if u.Scheme != "https" && !(u.Scheme == "http" && (wireguard || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1" || u.Hostname() == "localhost")) {
 		return nil, errors.New("HTTPS required; --wireguard-http permits HTTP on your trusted WireGuard route")
 	}
-	return &Client{raw, token, &http.Client{Timeout: 320 * time.Second, CheckRedirect: func(r *http.Request, v []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = gatewayProxy
+	return &Client{raw, token, &http.Client{Timeout: 320 * time.Second, Transport: transport, CheckRedirect: func(r *http.Request, v []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+}
+
+// proxyFromEnvironment is a variable so tests can simulate HTTP_PROXY, which
+// net/http reads only once per process.
+var proxyFromEnvironment = http.ProxyFromEnvironment
+
+// gatewayProxy keeps HTTPS_PROXY for TLS gateways, where a proxy only sees a
+// CONNECT tunnel. A plain-HTTP gateway (WireGuard or loopback) is always
+// reached directly: through HTTP_PROXY the bearer token would travel in
+// cleartext to the proxy, off the trusted WireGuard route.
+func gatewayProxy(r *http.Request) (*url.URL, error) {
+	if r.URL.Scheme != "https" {
+		return nil, nil
+	}
+	return proxyFromEnvironment(r)
 }
 func (c *Client) Post(ctx context.Context, path string, in, out any) error {
 	b, e := json.Marshal(in)
