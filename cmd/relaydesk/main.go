@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"relaydesk"
 	"relaydesk/internal/core"
+	"relaydesk/internal/protocol"
 	"strings"
 	"syscall"
 	"time"
@@ -52,7 +53,7 @@ func mainRun() error {
 		fmt.Println(relaydesk.Name + ": gateway | pair | connector (alias: start) | control | sudoers | doctor | admin | mcp | token | version | license\nRun a command with --help for flags. No arguments starts the pairing wizard.")
 		return nil
 	case "token":
-		fmt.Println(core.Secret())
+		fmt.Println(protocol.Secret())
 		return nil
 	}
 	if os.Args[1] == "start" {

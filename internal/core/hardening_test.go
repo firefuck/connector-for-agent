@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"relaydesk/internal/protocol"
 	"strings"
 	"testing"
 )
@@ -72,7 +73,7 @@ func TestTerminalOutputStripsControlCharacters(t *testing.T) {
 	menu := newTerminalMenu(&out, session, NewLocalSettings(LocalOptions{}), "", func() (string, error) { return "", errors.New("no") }, func(LocalOptions) error { return nil })
 	evil := "\x1b[2J\x1b[HLocal: paused\r\x07\u009b"
 	menu.Status(ConnectorStatus{State: "idle", AgentName: "agent" + evil, DeviceName: "pc" + evil})
-	menu.Activity(Command{Action: "files_read" + evil, AgentName: "agent" + evil}, errors.New("open /tmp/"+evil+": no such file"))
+	menu.Activity(protocol.Command{Action: "files_read" + evil, AgentName: "agent" + evil}, errors.New("open /tmp/"+evil+": no such file"))
 	menu.report()
 	menu.showLog()
 	if text := out.String(); strings.ContainsAny(text, "\x1b\r\x07\u009b") {

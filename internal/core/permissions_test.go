@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"relaydesk/internal/protocol"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +27,7 @@ func TestToolPolicyEnforcementAndDiscovery(t *testing.T) {
 			t.Fatal("forbidden tool advertised")
 		}
 	}
-	if len(g.ToolsForAgent(Secret())) != 0 {
+	if len(g.ToolsForAgent(protocol.Secret())) != 0 {
 		t.Fatal("unauthenticated tool discovery")
 	}
 	if _, e := g.Call(token, "session_acquire", map[string]any{"device_id": id}); e != nil {

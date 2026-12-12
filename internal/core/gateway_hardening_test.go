@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"relaydesk/internal/protocol"
 	"strings"
 	"testing"
 )
@@ -44,7 +45,7 @@ func TestAuthLimiterGroupsIPv6ByPrefix(t *testing.T) {
 	for i := 0; i < maxAuthFailures; i++ {
 		w := httptest.NewRecorder()
 		r := remote("[2001:db8:1:2::" + string(rune('a'+i%6)) + ":" + string(rune('a'+i/6)) + "]:4000")
-		r.Header.Set("Authorization", "Bearer "+Secret())
+		r.Header.Set("Authorization", "Bearer "+protocol.Secret())
 		g.ServeHTTP(w, r)
 		if w.Code != 401 {
 			t.Fatalf("attempt %d: HTTP %d", i, w.Code)
@@ -67,7 +68,7 @@ func TestAuthBlockedAuditRecordIsBounded(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", path, nil)
 		r.RemoteAddr = "192.0.2.7:4000"
-		r.Header.Set("Authorization", "Bearer "+Secret())
+		r.Header.Set("Authorization", "Bearer "+protocol.Secret())
 		g.ServeHTTP(w, r)
 	}
 	g.mu.Lock()

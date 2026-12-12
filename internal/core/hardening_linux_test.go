@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"relaydesk/internal/protocol"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ func TestAgentCommandsDoNotInheritCredentials(t *testing.T) {
 	t.Setenv("RELAYDESK_AGENT_TOKEN", "agent-secret-2")
 	t.Setenv("RELAYDESK_PAIR_CODE", "pair-secret-3")
 	t.Setenv("RELAYDESK_GATEWAY", "https://gateway.example")
-	out, e := Execute(context.Background(), Command{Action: "system_exec", Args: map[string]any{"command": "env"}})
+	out, e := Execute(context.Background(), protocol.Command{Action: "system_exec", Args: map[string]any{"command": "env"}})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -32,7 +33,7 @@ func TestAgentCommandsDoNotInheritCredentials(t *testing.T) {
 func TestAgentCommandsHaveNoControllingTerminal(t *testing.T) {
 	// A session leader of its own session cannot reach the operator's
 	// terminal (no /dev/tty, no TIOCSTI into the terminal menu).
-	out, e := Execute(context.Background(), Command{Action: "system_exec", Args: map[string]any{"command": `set -- $(cat /proc/$$/stat); echo "$1 $6 $7"`}})
+	out, e := Execute(context.Background(), protocol.Command{Action: "system_exec", Args: map[string]any{"command": `set -- $(cat /proc/$$/stat); echo "$1 $6 $7"`}})
 	if e != nil {
 		t.Fatal(e)
 	}

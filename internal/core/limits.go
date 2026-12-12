@@ -5,8 +5,6 @@ import "time"
 // Protocol and resource limits are shared by the gateway, connector and bridge.
 // These are safety bounds, not deployment configuration or secret credentials.
 const (
-	maxMessageBytes           = 12 << 20
-	maxControlBodyBytes       = 64 << 10
 	maxPairBodyBytes          = 4 << 10
 	maxFileBytes              = 4 << 20
 	maxShellOutputBytes       = 1 << 20

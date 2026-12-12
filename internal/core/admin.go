@@ -3,6 +3,7 @@ package core
 import (
 	"crypto/subtle"
 	"net/http"
+	"relaydesk/internal/protocol"
 	"time"
 )
 
@@ -44,7 +45,7 @@ func (g *Gateway) admin(w http.ResponseWriter, r *http.Request) {
 					delete(g.State.Pairs, hash)
 				}
 			}
-			code := Secret()
+			code := protocol.Secret()
 			g.State.Pairs[Hash(code)] = Pair{in.Name, time.Now().Add(pairingLifetime)}
 			if e := g.save(); e != nil {
 				delete(g.State.Pairs, Hash(code))
@@ -61,8 +62,8 @@ func (g *Gateway) admin(w http.ResponseWriter, r *http.Request) {
 			if e := validateToolPolicy(in.Tools); e != nil {
 				return 400, map[string]string{"error": e.Error()}
 			}
-			token := Secret()
-			a := &Agent{ID: Secret()[:16], Name: in.Name, Key: Hash(token), Devices: in.Devices, Tools: in.Tools}
+			token := protocol.Secret()
+			a := &Agent{ID: protocol.Secret()[:16], Name: in.Name, Key: Hash(token), Devices: in.Devices, Tools: in.Tools}
 			g.State.Agents[a.ID] = a
 			if e := g.save(); e != nil {
 				delete(g.State.Agents, a.ID)
@@ -141,8 +142,8 @@ func (g *Gateway) pair(w http.ResponseWriter, r *http.Request) {
 			rejected = true
 			return 403, map[string]string{"error": "invalid or expired pairing code"}
 		}
-		token := Secret()
-		id := Secret()[:16]
+		token := protocol.Secret()
+		id := protocol.Secret()[:16]
 		name := in.Name
 		if name == "" {
 			name = p.Name

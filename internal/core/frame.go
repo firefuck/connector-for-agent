@@ -3,16 +3,17 @@ package core
 import (
 	"context"
 	"errors"
+	"relaydesk/internal/protocol"
 	"strings"
 	"time"
 )
 
 // FrameExecutor is scoped to one connector. Every attempted input consumes the
 // last frame; Pause/Resume changes the generation and invalidates old frames.
-func FrameExecutor(session *LocalSession, execute func(context.Context, Command) (any, error)) func(context.Context, Command) (any, error) {
+func FrameExecutor(session *LocalSession, execute func(context.Context, protocol.Command) (any, error)) func(context.Context, protocol.Command) (any, error) {
 	var id, epoch, owner, leaseID string
 	var captured time.Time
-	return func(ctx context.Context, c Command) (any, error) {
+	return func(ctx context.Context, c protocol.Command) (any, error) {
 		generation, _, _ := session.Snapshot()
 		if strings.HasPrefix(c.Action, "desktop_") && c.Action != "desktop_screenshot" {
 			if id == "" || epoch != generation || owner != c.AgentID || leaseID != c.LeaseID || time.Since(captured) > 30*time.Second {
@@ -31,7 +32,7 @@ func FrameExecutor(session *LocalSession, execute func(context.Context, Command)
 			id = ""
 			if err == nil {
 				if data, ok := result.(map[string]any); ok {
-					id = Secret()[:24]
+					id = protocol.Secret()[:24]
 					epoch = generation
 					owner = c.AgentID
 					leaseID = c.LeaseID

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os/exec"
+	"relaydesk/internal/protocol"
 	"time"
 	"unicode/utf16"
 )
@@ -58,7 +59,7 @@ func desktop(ctx context.Context, action string, a map[string]any) (any, error) 
 	c := ps(ctx, s)
 	if action == "desktop_screenshot" {
 		var out capped
-		out.max = maxMessageBytes
+		out.max = protocol.MaxMessageBytes
 		c.Stdout = &out
 		var stderr capped
 		stderr.max = 16384

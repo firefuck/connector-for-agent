@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"relaydesk/internal/protocol"
 	"sync"
 )
 
@@ -72,7 +73,7 @@ func RunMCPBridge(ctx context.Context, c *Client, input io.Reader, output io.Wri
 	scanDone := make(chan error, 1)
 	go func() {
 		scanner := bufio.NewScanner(input)
-		scanner.Buffer(make([]byte, 65536), maxMessageBytes)
+		scanner.Buffer(make([]byte, 65536), protocol.MaxMessageBytes)
 		for scanner.Scan() {
 			b := append([]byte(nil), scanner.Bytes()...)
 			select {
@@ -97,7 +98,7 @@ func RunMCPBridge(ctx context.Context, c *Client, input io.Reader, output io.Wri
 			if !ok {
 				return <-scanDone
 			}
-			var req RPC
+			var req protocol.RPC
 			if json.Unmarshal(body, &req) != nil {
 				write(map[string]any{"jsonrpc": "2.0", "id": nil, "error": map[string]any{"code": -32700, "message": "invalid JSON"}})
 				continue
@@ -108,7 +109,7 @@ func RunMCPBridge(ctx context.Context, c *Client, input io.Reader, output io.Wri
 						RequestID json.RawMessage `json:"requestId"`
 					}
 					if json.Unmarshal(req.Params, &p) == nil {
-						key, _ := requestIDKey(p.RequestID)
+						key, _ := protocol.RequestIDKey(p.RequestID)
 						pendingMu.Lock()
 						if cancel := pending[key]; cancel != nil {
 							cancel()
@@ -133,7 +134,7 @@ func RunMCPBridge(ctx context.Context, c *Client, input io.Reader, output io.Wri
 				}()
 				continue
 			}
-			key, valid := requestIDKey(req.ID)
+			key, valid := protocol.RequestIDKey(req.ID)
 			if !valid {
 				write(map[string]any{"jsonrpc": "2.0", "id": nil, "error": map[string]any{"code": -32600, "message": "invalid request ID"}})
 				continue

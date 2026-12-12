@@ -3,12 +3,13 @@ package core
 import (
 	"context"
 	"errors"
+	"relaydesk/internal/protocol"
 	"strings"
 )
 
 // executeRoot runs system_exec_root. The PC operator enables it locally; the
 // gateway separately requires the agent to hold the system_exec_root tool.
-func executeRoot(ctx context.Context, enabled bool, c Command) (any, error) {
+func executeRoot(ctx context.Context, enabled bool, c protocol.Command) (any, error) {
 	if !enabled {
 		return nil, errors.New("root access is disabled by the local operator on this PC")
 	}

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"relaydesk/internal/protocol"
 	"strings"
 	"testing"
 	"time"
@@ -97,7 +98,7 @@ func TestDoctorReadOnlyAndRedacted(t *testing.T) {
 	}
 	g.mu.Lock()
 	before := g.State.Devices[id].LastSeen
-	g.jobs["held"] = &job{Command: Command{ID: "held"}, device: id, done: make(chan Result, 1)}
+	g.jobs["held"] = &job{Command: protocol.Command{ID: "held"}, device: id, done: make(chan protocol.Result, 1)}
 	g.leases[id] = lease{Owner: "held"}
 	g.mu.Unlock()
 	report := Doctor(context.Background(), cfg)
@@ -137,18 +138,18 @@ func TestDoctorNeverEchoesMaliciousGatewayError(t *testing.T) {
 func TestFrameInvalidation(t *testing.T) {
 	s := NewLocalSession(false)
 	calls := 0
-	run := FrameExecutor(s, func(ctx context.Context, c Command) (any, error) {
+	run := FrameExecutor(s, func(ctx context.Context, c protocol.Command) (any, error) {
 		calls++
 		if c.Action == "desktop_screenshot" {
 			return map[string]any{"width": 800}, nil
 		}
 		return "ok", nil
 	})
-	input := Command{Action: "desktop_click", Args: map[string]any{}}
+	input := protocol.Command{Action: "desktop_click", Args: map[string]any{}}
 	if _, e := run(context.Background(), input); e == nil {
 		t.Fatal("input without frame accepted")
 	}
-	frame, e := run(context.Background(), Command{Action: "desktop_screenshot"})
+	frame, e := run(context.Background(), protocol.Command{Action: "desktop_screenshot"})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -159,7 +160,7 @@ func TestFrameInvalidation(t *testing.T) {
 	if _, e = run(context.Background(), input); e == nil {
 		t.Fatal("frame reused")
 	}
-	run(context.Background(), Command{Action: "desktop_screenshot"})
+	run(context.Background(), protocol.Command{Action: "desktop_screenshot"})
 	s.Change("pause")
 	s.Change("resume")
 	if _, e = run(context.Background(), input); e == nil {
@@ -171,7 +172,7 @@ func TestFrameInvalidation(t *testing.T) {
 }
 func TestReadConfigRejectsOversize(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "oversize")
-	if e := os.WriteFile(path, []byte(strings.Repeat("x", maxControlBodyBytes+1)), 0600); e != nil {
+	if e := os.WriteFile(path, []byte(strings.Repeat("x", protocol.MaxControlBodyBytes+1)), 0600); e != nil {
 		t.Fatal(e)
 	}
 	if _, e := ReadConfig(path); e == nil {
@@ -181,12 +182,12 @@ func TestReadConfigRejectsOversize(t *testing.T) {
 
 func TestFrameCannotCrossLeaseOrAgent(t *testing.T) {
 	s := NewLocalSession(false)
-	run := FrameExecutor(s, func(ctx context.Context, c Command) (any, error) { return map[string]any{}, nil })
-	_, err := run(context.Background(), Command{Action: "desktop_screenshot", AgentID: "a", LeaseID: "first"})
+	run := FrameExecutor(s, func(ctx context.Context, c protocol.Command) (any, error) { return map[string]any{}, nil })
+	_, err := run(context.Background(), protocol.Command{Action: "desktop_screenshot", AgentID: "a", LeaseID: "first"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, input := range []Command{{Action: "desktop_move", AgentID: "a", LeaseID: "second"}, {Action: "desktop_move", AgentID: "b", LeaseID: "first"}} {
+	for _, input := range []protocol.Command{{Action: "desktop_move", AgentID: "a", LeaseID: "second"}, {Action: "desktop_move", AgentID: "b", LeaseID: "first"}} {
 		if _, e := run(context.Background(), input); e == nil {
 			t.Fatal("frame crossed lease/agent")
 		}

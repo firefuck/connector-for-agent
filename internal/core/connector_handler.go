@@ -2,6 +2,7 @@ package core
 
 import (
 	"net/http"
+	"relaydesk/internal/protocol"
 	"time"
 )
 
@@ -16,13 +17,13 @@ func (g *Gateway) connector(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		LocalEpoch   string   `json:"local_epoch"`
-		Paused       bool     `json:"paused"`
-		Persistent   bool     `json:"persistent"`
-		ID           string   `json:"id"`
-		Platform     string   `json:"platform"`
-		Capabilities []string `json:"capabilities"`
-		Result       Result   `json:"result"`
+		LocalEpoch   string          `json:"local_epoch"`
+		Paused       bool            `json:"paused"`
+		Persistent   bool            `json:"persistent"`
+		ID           string          `json:"id"`
+		Platform     string          `json:"platform"`
+		Capabilities []string        `json:"capabilities"`
+		Result       protocol.Result `json:"result"`
 	}
 	if !decode(w, r, &in) {
 		return

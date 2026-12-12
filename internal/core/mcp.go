@@ -1,7 +1,6 @@
 package core
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"relaydesk"
+	"relaydesk/internal/protocol"
 	"strings"
 	"sync"
 )
@@ -59,37 +59,6 @@ func Tools() []map[string]any {
 func str() map[string]any { return map[string]any{"type": "string"} }
 func num() map[string]any { return map[string]any{"type": "integer"} }
 
-type RPC struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id,omitempty"`
-	Method  string          `json:"method"`
-	Params  json.RawMessage `json:"params"`
-}
-
-const MCPVersion = "2025-03-26"
-
-// requestIDKey normalizes numeric and string IDs without allowing null,
-// fractional IDs, or unbounded tracking keys. Types remain distinct.
-func requestIDKey(id json.RawMessage) (string, bool) {
-	var value any
-	dec := json.NewDecoder(bytes.NewReader(id))
-	dec.UseNumber()
-	if dec.Decode(&value) != nil {
-		return "", false
-	}
-	switch v := value.(type) {
-	case string:
-		if len(v) <= 256 {
-			return "s:" + v, true
-		}
-	case json.Number:
-		if _, err := v.Int64(); err == nil {
-			return "n:" + v.String(), true
-		}
-	}
-	return "", false
-}
-
 func rpcError(w http.ResponseWriter, status int, id json.RawMessage, code int, message string) {
 	if len(id) == 0 {
 		id = json.RawMessage("null")
@@ -116,7 +85,7 @@ func (g *Gateway) mcp(w http.ResponseWriter, r *http.Request) {
 		fail(w, 405, "SSE stream not offered")
 		return
 	}
-	if version := r.Header.Get("MCP-Protocol-Version"); version != "" && version != MCPVersion {
+	if version := r.Header.Get("MCP-Protocol-Version"); version != "" && version != protocol.MCPVersion {
 		fail(w, 400, "unsupported MCP protocol version")
 		return
 	}
@@ -125,8 +94,8 @@ func (g *Gateway) mcp(w http.ResponseWriter, r *http.Request) {
 		fail(w, 415, "application/json required")
 		return
 	}
-	var req RPC
-	r.Body = http.MaxBytesReader(w, r.Body, maxMessageBytes)
+	var req protocol.RPC
+	r.Body = http.MaxBytesReader(w, r.Body, protocol.MaxMessageBytes)
 	dec := json.NewDecoder(r.Body)
 	if err := dec.Decode(&req); err != nil {
 		code := -32700
@@ -141,7 +110,7 @@ func (g *Gateway) mcp(w http.ResponseWriter, r *http.Request) {
 		rpcError(w, 400, nil, -32700, "expected one JSON-RPC message")
 		return
 	}
-	idKey, validID := requestIDKey(req.ID)
+	idKey, validID := protocol.RequestIDKey(req.ID)
 	if req.JSONRPC != "2.0" || req.Method == "" || (len(req.ID) != 0 && !validID) {
 		rpcError(w, 400, nil, -32600, "invalid request")
 		return
@@ -152,7 +121,7 @@ func (g *Gateway) mcp(w http.ResponseWriter, r *http.Request) {
 				RequestID json.RawMessage `json:"requestId"`
 			}
 			if json.Unmarshal(req.Params, &p) == nil {
-				if target, ok := requestIDKey(p.RequestID); ok {
+				if target, ok := protocol.RequestIDKey(p.RequestID); ok {
 					g.mu.Lock()
 					if cancel := g.mcpRequests[owner+"/"+target]; cancel != nil {
 						cancel()
@@ -186,7 +155,7 @@ func (g *Gateway) mcp(w http.ResponseWriter, r *http.Request) {
 	var result any
 	switch req.Method {
 	case "initialize":
-		result = map[string]any{"protocolVersion": MCPVersion, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]string{"name": relaydesk.ID, "version": relaydesk.Version}, "instructions": "Use devices_list, then session_acquire. Release after task. Inspect screenshots; do not assume GUI actions succeeded. Use a fresh screenshot before EACH GUI input and verify with another screenshot afterward. GNOME Wayland requires local portal consent; Windows requires an unlocked interactive session. Local Pause/Stop cancels jobs and requires a fresh lease after local Resume. Tool permissions may change; denied cached tools remain denied. Cancellation stops pending work, but cannot undo completed effects."}
+		result = map[string]any{"protocolVersion": protocol.MCPVersion, "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]string{"name": relaydesk.ID, "version": relaydesk.Version}, "instructions": "Use devices_list, then session_acquire. Release after task. Inspect screenshots; do not assume GUI actions succeeded. Use a fresh screenshot before EACH GUI input and verify with another screenshot afterward. GNOME Wayland requires local portal consent; Windows requires an unlocked interactive session. Local Pause/Stop cancels jobs and requires a fresh lease after local Resume. Tool permissions may change; denied cached tools remain denied. Cancellation stops pending work, but cannot undo completed effects."}
 	case "ping":
 		result = map[string]any{}
 	case "tools/list":

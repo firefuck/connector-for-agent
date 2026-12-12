@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"relaydesk/internal/protocol"
 	"strings"
 	"sync"
 	"testing"
@@ -76,7 +77,7 @@ func TestMCPCancellationScopedToAgent(t *testing.T) {
 	if post(t, device, "/poll", map[string]any{})["id"] != nil {
 		t.Fatal("action replayed")
 	}
-	if err := device.Post(context.Background(), "/result", map[string]any{"id": jid, "result": Result{Data: "late"}}, nil); err == nil {
+	if err := device.Post(context.Background(), "/result", map[string]any{"id": jid, "result": protocol.Result{Data: "late"}}, nil); err == nil {
 		t.Fatal("late result accepted")
 	}
 }
@@ -266,7 +267,7 @@ func TestBridgeCancellationWithBlockedOutput(t *testing.T) {
 func TestBridgeNotificationDoesNotBlockPing(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req RPC
+		var req protocol.RPC
 		json.NewDecoder(r.Body).Decode(&req)
 		if req.Method == "notifications/initialized" {
 			close(entered)

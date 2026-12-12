@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"relaydesk/internal/protocol"
 	"sync"
 )
 
@@ -16,7 +17,7 @@ type LocalSession struct {
 }
 
 func NewLocalSession(paused bool) *LocalSession {
-	return &LocalSession{epoch: Secret()[:24], paused: paused, wake: make(chan struct{}, 1)}
+	return &LocalSession{epoch: protocol.Secret()[:24], paused: paused, wake: make(chan struct{}, 1)}
 }
 func (s *LocalSession) Snapshot() (string, bool, bool) {
 	s.mu.Lock()
@@ -42,7 +43,7 @@ func (s *LocalSession) Change(action string) {
 		s.mu.Unlock()
 		return
 	}
-	s.epoch = Secret()[:24]
+	s.epoch = protocol.Secret()[:24]
 	if s.active != nil {
 		s.active()
 		s.active = nil

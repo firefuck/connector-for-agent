@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"relaydesk/internal/protocol"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +50,7 @@ func TestRootCommandCancelStopsRootChildren(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	out, e := executeRoot(ctx, true, Command{Args: map[string]any{"command": "sleep 60 & echo $! > " + pidFile + "; wait"}})
+	out, e := executeRoot(ctx, true, protocol.Command{Args: map[string]any{"command": "sleep 60 & echo $! > " + pidFile + "; wait"}})
 	if e != nil || time.Since(start) > 10*time.Second {
 		t.Fatalf("%s: %v %v after %v", method, out, e, time.Since(start))
 	}

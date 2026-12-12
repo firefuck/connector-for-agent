@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"relaydesk/internal/protocol"
 	"strings"
 	"sync"
 	"testing"
@@ -181,7 +182,7 @@ func TestRootCommandsNeedLocalOptIn(t *testing.T) {
 	if m, _ := out.(map[string]any); e != nil || strings.TrimSpace(fmt.Sprint(m["output"])) != "0" {
 		t.Fatalf("root command: %v %v", out, e)
 	}
-	if _, e = executeRoot(context.Background(), false, Command{Action: "system_exec_root", Args: map[string]any{"command": "id -u"}}); e == nil || !strings.Contains(e.Error(), "disabled by the local operator") {
+	if _, e = executeRoot(context.Background(), false, protocol.Command{Action: "system_exec_root", Args: map[string]any{"command": "id -u"}}); e == nil || !strings.Contains(e.Error(), "disabled by the local operator") {
 		t.Fatal("root command ran without local opt-in:", e)
 	}
 }

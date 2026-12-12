@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"relaydesk/internal/protocol"
 	"runtime"
 	"strings"
 	"sync"
@@ -131,11 +132,11 @@ func TestResultRequiresDeliveryOwnershipAndLiveDeadline(t *testing.T) {
 	g, admin, _ := fixture(t)
 	device, id := pairDevice(t, admin)
 	other, _ := pairDevice(t, admin)
-	j := &job{Command: Command{ID: "job", Deadline: time.Now().Add(time.Minute)}, device: id, done: make(chan Result, 1)}
+	j := &job{Command: protocol.Command{ID: "job", Deadline: time.Now().Add(time.Minute)}, device: id, done: make(chan protocol.Result, 1)}
 	g.mu.Lock()
 	g.jobs[j.ID] = j
 	g.mu.Unlock()
-	input := map[string]any{"id": j.ID, "result": Result{Data: "ok"}}
+	input := map[string]any{"id": j.ID, "result": protocol.Result{Data: "ok"}}
 	if device.Post(context.Background(), "/result", input, nil) == nil {
 		t.Fatal("undelivered result accepted")
 	}
@@ -200,7 +201,7 @@ func TestStateNullMapsAndInvalidEntries(t *testing.T) {
 	}{{`{"Devices":null,"Agents":null,"Pairs":null}`, true}, {`{"Devices":{"pc":null}}`, false}, {`{"Agents":{"a":{"id":"other"}}}`, false}} {
 		path := filepath.Join(t.TempDir(), "state.json")
 		os.WriteFile(path, []byte(tc.data), 0600)
-		g, err := NewGateway(path, Secret())
+		g, err := NewGateway(path, protocol.Secret())
 		if !tc.valid {
 			if err == nil {
 				g.Close()
@@ -260,7 +261,7 @@ func TestClientRejectsOversizedSuccess(t *testing.T) {
 }
 
 func TestClientRedactsErrorCredentialsAndTerminalControls(t *testing.T) {
-	token := Secret()
+	token := protocol.Secret()
 	for _, raw := range []bool{false, true} {
 		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(403)
@@ -282,7 +283,7 @@ func TestClientRedactsErrorCredentialsAndTerminalControls(t *testing.T) {
 func TestRegularFileAndBoundedDirectoryOperations(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "file")
-	write := Command{Action: "files_write", Args: map[string]any{"path": path, "base64": "aGVsbG8="}}
+	write := protocol.Command{Action: "files_write", Args: map[string]any{"path": path, "base64": "aGVsbG8="}}
 	if _, err := Execute(context.Background(), write); err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +300,7 @@ func TestRegularFileAndBoundedDirectoryOperations(t *testing.T) {
 		t.Fatal("overwrite did not truncate")
 	}
 	for _, action := range []string{"files_read", "files_write"} {
-		if _, err := Execute(context.Background(), Command{Action: action, Args: map[string]any{"path": dir, "base64": "", "overwrite": true}}); err == nil {
+		if _, err := Execute(context.Background(), protocol.Command{Action: action, Args: map[string]any{"path": dir, "base64": "", "overwrite": true}}); err == nil {
 			t.Fatal("directory accepted as file")
 		}
 	}
@@ -309,7 +310,7 @@ func TestRegularFileAndBoundedDirectoryOperations(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	result, err := Execute(context.Background(), Command{Action: "files_list", Args: map[string]any{"path": dir}})
+	result, err := Execute(context.Background(), protocol.Command{Action: "files_list", Args: map[string]any{"path": dir}})
 	if err != nil || len(result.([]map[string]any)) != 2000 {
 		t.Fatalf("bounded list: %v", err)
 	}

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"relaydesk"
+	"relaydesk/internal/protocol"
 	"strings"
 	"time"
 )
@@ -74,11 +75,11 @@ func (c *Client) Post(ctx context.Context, path string, in, out any) error {
 		return e
 	}
 	defer resp.Body.Close()
-	body, e := io.ReadAll(io.LimitReader(resp.Body, maxMessageBytes+1))
+	body, e := io.ReadAll(io.LimitReader(resp.Body, protocol.MaxMessageBytes+1))
 	if e != nil {
 		return e
 	}
-	if len(body) > maxMessageBytes {
+	if len(body) > protocol.MaxMessageBytes {
 		return errors.New("gateway response exceeds 12 MiB")
 	}
 	if resp.StatusCode >= 300 {
@@ -141,8 +142,8 @@ func ReadConfig(path string) (Config, error) {
 		return c, e
 	}
 	defer f.Close()
-	b, e := io.ReadAll(io.LimitReader(f, maxControlBodyBytes+1))
-	if len(b) > maxControlBodyBytes {
+	b, e := io.ReadAll(io.LimitReader(f, protocol.MaxControlBodyBytes+1))
+	if len(b) > protocol.MaxControlBodyBytes {
 		return c, errors.New("configuration too large")
 	}
 	if e == nil {
