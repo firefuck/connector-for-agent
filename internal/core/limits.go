@@ -6,10 +6,6 @@ import "time"
 // These are safety bounds, not deployment configuration or secret credentials.
 const (
 	maxPairBodyBytes          = 4 << 10
-	maxFileBytes              = 4 << 20
-	maxShellOutputBytes       = 1 << 20
-	maxScreenshotBytes        = 8 << 20
-	maxDirectoryEntries       = 2000
 	maxMCPRequests            = 256
 	maxBridgeRequests         = 32
 	maxBridgeNotifications    = 16

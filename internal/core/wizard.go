@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"relaydesk/internal/hostexec"
 	"runtime"
 	"strings"
 )
@@ -20,7 +21,7 @@ type WizardEnv struct {
 func DefaultWizardEnv(ctx context.Context, setup func() error) WizardEnv {
 	env := WizardEnv{Wayland: isWayland()}
 	if runtime.GOOS == "linux" {
-		env.RootProbe = func() (string, error) { return RootMethod(ctx) }
+		env.RootProbe = func() (string, error) { return hostexec.RootMethod(ctx) }
 		env.SetupSudo = setup
 	}
 	return env

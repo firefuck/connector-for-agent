@@ -1,4 +1,7 @@
-package core
+// Package hostexec runs agent actions on the local host: shell commands,
+// root commands through sudo -n, bounded file tools, browser open and the
+// desktop backends. It knows nothing about the gateway or leases.
+package hostexec
 
 import (
 	"context"
@@ -19,14 +22,27 @@ import (
 func value(m map[string]any, k string) string { s, _ := m[k].(string); return s }
 func integer(m map[string]any, k string) int  { f, _ := m[k].(float64); return int(f) }
 
-type capped struct {
+// CappedBuffer is an io.Writer that keeps at most max bytes and records
+// whether anything was dropped. Writes never fail, so a chatty child process
+// cannot block on a full pipe.
+type CappedBuffer struct {
 	mu        sync.Mutex
 	b         []byte
 	max       int
 	truncated bool
 }
 
-func (b *capped) Write(p []byte) (int, error) {
+// NewCappedBuffer returns a buffer that keeps at most max bytes.
+func NewCappedBuffer(max int) *CappedBuffer { return &CappedBuffer{max: max} }
+
+// Bytes returns a copy of the bytes kept so far.
+func (b *CappedBuffer) Bytes() []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]byte(nil), b.b...)
+}
+
+func (b *CappedBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	n := len(p)
@@ -45,9 +61,9 @@ func run(ctx context.Context, c *exec.Cmd) (map[string]any, error) {
 // runCancel lets a caller replace process-group SIGKILL, e.g. for sudo,
 // whose root-owned children cannot be signalled by the connector user.
 func runCancel(ctx context.Context, c *exec.Cmd, cancel func(*exec.Cmd) error) (map[string]any, error) {
-	b := &capped{max: maxShellOutputBytes}
+	b := &CappedBuffer{max: maxShellOutputBytes}
 	if c.Env == nil {
-		c.Env = childEnv()
+		c.Env = ChildEnv()
 	}
 	c.Stdout = b
 	c.Stderr = b
@@ -71,7 +87,7 @@ func runCancel(ctx context.Context, c *exec.Cmd, cancel func(*exec.Cmd) error) (
 // childEnv is the connector's environment without RelayDesk credentials.
 // An operator may export RELAYDESK_ADMIN_TOKEN or RELAYDESK_AGENT_TOKEN in the
 // shell that starts the connector; agent commands must not read them.
-func childEnv() []string {
+func ChildEnv() []string {
 	env := os.Environ()
 	out := env[:0:0]
 	for _, kv := range env {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"relaydesk/internal/hostexec"
 	"relaydesk/internal/protocol"
 	"strings"
 	"sync"
@@ -168,7 +169,7 @@ func TestPersistentSessionHeldUntilLocalPause(t *testing.T) {
 
 func TestRootCommandsNeedLocalOptIn(t *testing.T) {
 	if os.Geteuid() != 0 {
-		if _, e := RootMethod(context.Background()); e != nil {
+		if _, e := hostexec.RootMethod(context.Background()); e != nil {
 			t.Skip("needs root or passwordless sudo:", e)
 		}
 	}
@@ -182,7 +183,7 @@ func TestRootCommandsNeedLocalOptIn(t *testing.T) {
 	if m, _ := out.(map[string]any); e != nil || strings.TrimSpace(fmt.Sprint(m["output"])) != "0" {
 		t.Fatalf("root command: %v %v", out, e)
 	}
-	if _, e = executeRoot(context.Background(), false, protocol.Command{Action: "system_exec_root", Args: map[string]any{"command": "id -u"}}); e == nil || !strings.Contains(e.Error(), "disabled by the local operator") {
+	if _, e = hostexec.ExecuteRoot(context.Background(), false, protocol.Command{Action: "system_exec_root", Args: map[string]any{"command": "id -u"}}); e == nil || !strings.Contains(e.Error(), "disabled by the local operator") {
 		t.Fatal("root command ran without local opt-in:", e)
 	}
 }
@@ -238,7 +239,7 @@ func TestTerminalTogglesApplyNowAndAreSaved(t *testing.T) {
 		_, e := g.Call(token, "system_info", map[string]any{"device_id": id})
 		return e != nil
 	})
-	if _, e := RootMethod(context.Background()); e != nil {
+	if _, e := hostexec.RootMethod(context.Background()); e != nil {
 		io.WriteString(feed, "root on\n")
 		eventually(t, "root refused without sudo", func() bool { return strings.Contains(out.String(), "Root stays off") }, out.String)
 		if c, _ := ReadConfig(config); c.Root {

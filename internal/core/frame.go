@@ -19,7 +19,7 @@ func FrameExecutor(session *LocalSession, execute func(context.Context, protocol
 			if id == "" || epoch != generation || owner != c.AgentID || leaseID != c.LeaseID || time.Since(captured) > 30*time.Second {
 				return nil, errors.New("take a fresh screenshot before each desktop input")
 			}
-			if supplied := value(c.Args, "frame_id"); supplied != "" && supplied != id {
+			if supplied, _ := c.Args["frame_id"].(string); supplied != "" && supplied != id {
 				return nil, errors.New("stale frame_id; take a new screenshot")
 			}
 			id = ""

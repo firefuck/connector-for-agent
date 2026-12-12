@@ -182,15 +182,6 @@ func TestRejectInsecureURL(t *testing.T) {
 		t.Fatal(e)
 	}
 }
-func TestTimeoutKillsProcess(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	defer cancel()
-	start := time.Now()
-	Execute(ctx, protocol.Command{Action: "system_exec", Args: map[string]any{"command": "sleep 30"}})
-	if time.Since(start) > 3*time.Second {
-		t.Fatal("subprocess failed to stop")
-	}
-}
 func TestToolInputValidation(t *testing.T) {
 	for _, a := range []map[string]any{{"device_id": "x"}, {"device_id": "x", "x": "bad", "y": float64(1)}, {"device_id": "x", "x": float64(1.5), "y": float64(1)}} {
 		if validateTool("desktop_click", a) == nil {

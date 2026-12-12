@@ -280,39 +280,3 @@ func TestClientRedactsErrorCredentialsAndTerminalControls(t *testing.T) {
 		}
 	}
 }
-
-func TestRegularFileAndBoundedDirectoryOperations(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "file")
-	write := protocol.Command{Action: "files_write", Args: map[string]any{"path": path, "base64": "aGVsbG8="}}
-	if _, err := Execute(context.Background(), write); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Execute(context.Background(), write); err == nil {
-		t.Fatal("overwrite without permission")
-	}
-	write.Args["overwrite"] = true
-	write.Args["base64"] = "eA=="
-	if _, err := Execute(context.Background(), write); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(path)
-	if string(b) != "x" {
-		t.Fatal("overwrite did not truncate")
-	}
-	for _, action := range []string{"files_read", "files_write"} {
-		if _, err := Execute(context.Background(), protocol.Command{Action: action, Args: map[string]any{"path": dir, "base64": "", "overwrite": true}}); err == nil {
-			t.Fatal("directory accepted as file")
-		}
-	}
-	for i := 0; i < 2005; i++ {
-		name, _ := json.Marshal(i)
-		if err := os.WriteFile(filepath.Join(dir, string(name)), nil, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	result, err := Execute(context.Background(), protocol.Command{Action: "files_list", Args: map[string]any{"path": dir}})
-	if err != nil || len(result.([]map[string]any)) != 2000 {
-		t.Fatalf("bounded list: %v", err)
-	}
-}

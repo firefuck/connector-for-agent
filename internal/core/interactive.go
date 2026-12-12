@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"relaydesk/internal/hostexec"
 	"relaydesk/internal/protocol"
 	"relaydesk/internal/securefile"
 	"runtime"
@@ -46,7 +47,7 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 	terminal := in != nil && out != nil
 	rootMethod := ""
 	if opts.Root {
-		method, err := RootMethod(ctx)
+		method, err := hostexec.RootMethod(ctx)
 		if err != nil {
 			return fmt.Errorf("root access requested: %w; configure passwordless sudo or turn root access off", err)
 		}
@@ -103,12 +104,12 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 	}
 	o := ConnectorOptions{Session: session, Settings: NewLocalSettings(opts)}
 	if terminal {
-		check := func() (string, error) { return RootMethod(ctx) }
+		check := func() (string, error) { return hostexec.RootMethod(ctx) }
 		save := func(v LocalOptions) error { return saveLocalOptions(config, v) }
 		menu := newTerminalMenu(out, session, o.Settings, rootMethod, check, save)
 		o.Status = menu.Status
 		o.Activity = menu.Activity
-		o.Execute = FrameExecutor(session, localExecutor("terminal", Capabilities))
+		o.Execute = FrameExecutor(session, localExecutor("terminal", hostexec.Capabilities))
 		go menu.Notify(ctx, notices)
 		go menu.Read(ctx, in, action)
 	} else if !headless {
@@ -139,7 +140,7 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 			return localExecutor("window", o.Capabilities)(work, cmd)
 		})
 		o.Capabilities = func() []string {
-			v := Capabilities()
+			v := hostexec.Capabilities()
 			if isWayland() {
 				v = append(v, "desktop_wayland_portal", "local_pause", "local_stop")
 			}
@@ -155,7 +156,7 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 // person can Pause or Stop them at any time.
 func localExecutor(control string, capabilities func() []string) func(context.Context, protocol.Command) (any, error) {
 	return func(work context.Context, cmd protocol.Command) (any, error) {
-		data, err := Execute(work, cmd)
+		data, err := hostexec.Execute(work, cmd)
 		if cmd.Action == "system_info" && err == nil {
 			if info, ok := data.(map[string]any); ok {
 				info["capabilities"] = capabilities()

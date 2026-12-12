@@ -3,6 +3,9 @@ package core
 import (
 	"context"
 	"os/exec"
+	"relaydesk/internal/hostexec"
 )
 
-func nativeCommand(ctx context.Context) (*exec.Cmd, error) { return ps(ctx, windowsHelper), nil }
+func nativeCommand(ctx context.Context) (*exec.Cmd, error) {
+	return hostexec.PowerShell(ctx, windowsHelper), nil
+}

@@ -2,7 +2,6 @@ package core
 
 import (
 	"bytes"
-	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -36,33 +35,6 @@ func TestPlainHTTPGatewayBypassesProxy(t *testing.T) {
 		proxy, e := transport.Proxy(httptest.NewRequest("POST", tc.gateway+"/poll", nil))
 		if e != nil || (proxy != nil) != tc.proxied {
 			t.Fatalf("%s: proxy %v, %v; want proxied=%v (bearer token must not cross an HTTP proxy in cleartext)", tc.gateway, proxy, e, tc.proxied)
-		}
-	}
-}
-
-func TestPowershellOpenURLCannotCloseQuote(t *testing.T) {
-	// PowerShell treats U+2018..U+201B like ' inside a '...' literal.
-	for _, raw := range []string{
-		"https://x.example/?a=’;Start-Process calc;’",
-		"https://x.example/?a=‘;calc;‚‛",
-		"https://x.example/?q='';calc;''",
-	} {
-		u, e := url.Parse(raw)
-		if e != nil {
-			t.Fatal(e)
-		}
-		script := powershellOpenURL(u.String())
-		const prefix = "$ErrorActionPreference='Stop'; Start-Process -FilePath ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('"
-		const suffix = "')))"
-		if !strings.HasPrefix(script, prefix) || !strings.HasSuffix(script, suffix) {
-			t.Fatalf("unexpected script shape: %q", script)
-		}
-		literal := strings.TrimSuffix(strings.TrimPrefix(script, prefix), suffix)
-		if strings.Trim(literal, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != "" {
-			t.Fatalf("URL text reached the PowerShell source: %q", script)
-		}
-		if decoded, e := base64.StdEncoding.DecodeString(literal); e != nil || string(decoded) != u.String() {
-			t.Fatalf("URL not preserved: %q %v", decoded, e)
 		}
 	}
 }

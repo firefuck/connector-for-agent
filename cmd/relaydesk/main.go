@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"relaydesk"
 	"relaydesk/internal/core"
+	"relaydesk/internal/hostexec"
 	"relaydesk/internal/protocol"
 	"strings"
 	"syscall"
@@ -105,7 +106,7 @@ func mainRun() error {
 		if *op == "list" {
 			*op = "status"
 		}
-		result, e := core.ConfigureSudoers(*op, os.Getenv("SUDO_USER"))
+		result, e := hostexec.ConfigureSudoers(*op, os.Getenv("SUDO_USER"))
 		if e != nil {
 			return e
 		}
