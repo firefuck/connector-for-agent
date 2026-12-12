@@ -20,6 +20,10 @@ WireGuard/CHR. Tidak ada deployment/credential produksi di workspace.
 
 ## Implementasi lanjutan
 
+Catatan 2026-12-12: file connector di bawah ini sekarang ada di `internal/connector/`
+(termasuk `native/`), gateway di `internal/gateway/`, eksekusi host di
+`internal/hostexec/`. Lihat tabel struktur di README dan STATUS.md.
+
 `connector.go` menjalankan loop dengan LocalSession/generasi lokal. Pause/Resume
 mengganti generation, membatalkan context kerja dan menginvalidasi job/lease pada
 gateway. `Device.Paused` mencegah acquire/dispatch. `/connector-state` melakukan

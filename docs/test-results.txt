@@ -20,7 +20,8 @@ PASS stdio: restricted tool discovery and server-side denial
 PASS temporary gateway/connector cleanup; no user agents or remote PCs contacted
 
 GUI: isolated Xvfb, local extracted dependencies in this environment.
-Reproduce on installed distro: RELAYDESK_X11_TEST=1 go test -race ./internal/core -run "^TestLinux" -count=1 -v
+Reproduce on installed distro: RELAYDESK_X11_TEST=1 go test -race ./internal/hostexec -run "^TestLinux" -count=1 -v
+(Path updated 2026-12-12 after the package split; the results below ran against the old internal/core package.)
 === RUN   TestLinuxGUIRefusesWaylandAndMissingSession
 --- PASS: TestLinuxGUIRefusesWaylandAndMissingSession (0.00s)
 === RUN   TestLinuxDesktopBackendFailure

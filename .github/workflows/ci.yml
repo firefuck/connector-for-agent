@@ -29,6 +29,12 @@ jobs:
         run: |
           go vet ./...
           GOOS=windows GOARCH=amd64 go vet ./...
+      - name: Package boundaries
+        run: |
+          if go list -deps ./internal/gateway | grep -E 'relaydesk/internal/(hostexec|connector)$'; then
+            echo "internal/gateway must not depend on internal/hostexec or internal/connector" >&2
+            exit 1
+          fi
       - name: Test
         run: go test -race ./... -count=1
       - name: Build packages
