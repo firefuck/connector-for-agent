@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"relaydesk/internal/hostexec"
 	"runtime"
 	"time"
 )
@@ -70,14 +71,13 @@ func Doctor(ctx context.Context, path string) DoctorReport {
 		if os.Getenv("XDG_SESSION_TYPE") == "wayland" {
 			add("session", "ready", "Wayland session selected.")
 			c := exec.CommandContext(ctx, "/usr/bin/python3", "-c", linuxHelper, "--probe")
-			var output capped
-			output.max = 65536
-			c.Stdout = &output
+			output := hostexec.NewCappedBuffer(65536)
+			c.Stdout = output
 			if c.Run() != nil {
 				add("portal", "missing", "Install python3-gi, gir1.2-gtk-3.0, gir1.2-gstreamer-1.0, gstreamer1.0-pipewire, gstreamer1.0-plugins-base/good and xdg-desktop-portal-gnome.")
 			} else {
 				var checks []DoctorCheck
-				if json.Unmarshal(output.b, &checks) != nil {
+				if json.Unmarshal(output.Bytes(), &checks) != nil {
 					add("portal", "unknown", "Portal probe failed; verify the desktop session bus.")
 				} else {
 					for _, check := range checks {

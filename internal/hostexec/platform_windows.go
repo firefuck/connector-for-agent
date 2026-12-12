@@ -1,4 +1,4 @@
-package core
+package hostexec
 
 import (
 	"context"
@@ -14,7 +14,7 @@ import (
 func Capabilities() []string {
 	return []string{"system_exec", "files", "desktop_windows_interactive", "browser_open"}
 }
-func ps(ctx context.Context, s string) *exec.Cmd {
+func PowerShell(ctx context.Context, s string) *exec.Cmd {
 	u := utf16.Encode([]rune(s))
 	b := make([]byte, len(u)*2)
 	for i, v := range u {
@@ -23,7 +23,7 @@ func ps(ctx context.Context, s string) *exec.Cmd {
 	}
 	return exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", base64.StdEncoding.EncodeToString(b))
 }
-func shell(ctx context.Context, s string) *exec.Cmd { return ps(ctx, s) }
+func shell(ctx context.Context, s string) *exec.Cmd { return PowerShell(ctx, s) }
 func configureProcess(c *exec.Cmd) {
 	c.Cancel = func() error {
 		if c.Process == nil {
@@ -45,7 +45,7 @@ func itoa(n int) string {
 	return string(b)
 }
 func openURL(ctx context.Context, u string) (any, error) {
-	result, e := run(ctx, ps(ctx, powershellOpenURL(u)))
+	result, e := run(ctx, PowerShell(ctx, powershellOpenURL(u)))
 	if e == nil && result["exit_code"] != 0 {
 		return nil, errors.New(result["output"].(string))
 	}
@@ -54,12 +54,12 @@ func openURL(ctx context.Context, u string) (any, error) {
 func desktop(ctx context.Context, action string, a map[string]any) (any, error) {
 	b, _ := json.Marshal(map[string]any{"action": action, "args": a})
 	s := winDesktop + "\n$p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + base64.StdEncoding.EncodeToString(b) + "')) | ConvertFrom-Json\n" + winDispatch
-	c := ps(ctx, s)
+	c := PowerShell(ctx, s)
 	if action == "desktop_screenshot" {
-		var out capped
+		var out CappedBuffer
 		out.max = protocol.MaxMessageBytes
 		c.Stdout = &out
-		var stderr capped
+		var stderr CappedBuffer
 		stderr.max = 16384
 		c.Stderr = &stderr
 		configureProcess(c)

@@ -1,4 +1,4 @@
-package core
+package hostexec
 
 import (
 	"bytes"
@@ -86,7 +86,7 @@ func desktop(ctx context.Context, action string, a map[string]any) (any, error) 
 	switch action {
 	case "desktop_screenshot":
 		c := exec.CommandContext(ctx, "import", "-window", "root", "png:-")
-		var b capped
+		var b CappedBuffer
 		b.max = maxScreenshotBytes
 		c.Stdout = &b
 		configureProcess(c)

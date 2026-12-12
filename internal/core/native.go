@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"relaydesk/internal/hostexec"
 	"relaydesk/internal/protocol"
 	"sync"
 	"time"
@@ -36,7 +37,7 @@ func StartNativeHelper(ctx context.Context, action func(string)) (*NativeHelper,
 	if err != nil {
 		return nil, err
 	}
-	cmd.Env = childEnv()
+	cmd.Env = hostexec.ChildEnv()
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

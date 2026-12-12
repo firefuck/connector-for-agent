@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"relaydesk/internal/hostexec"
 	"relaydesk/internal/protocol"
 	"runtime"
 	"strings"
@@ -61,15 +62,15 @@ func RunConnectorWithOptions(ctx context.Context, c *Client, o ConnectorOptions)
 		o.Session = NewLocalSession(false)
 	}
 	if o.Execute == nil {
-		o.Execute = Execute
+		o.Execute = hostexec.Execute
 	}
 	if o.Capabilities == nil {
-		o.Capabilities = Capabilities
+		o.Capabilities = hostexec.Capabilities
 	}
 	execute, capabilities := o.Execute, o.Capabilities
 	o.Execute = func(work context.Context, cmd protocol.Command) (any, error) {
 		if cmd.Action == "system_exec_root" {
-			return executeRoot(work, o.Settings.Get().Root, cmd)
+			return hostexec.ExecuteRoot(work, o.Settings.Get().Root, cmd)
 		}
 		data, err := execute(work, cmd)
 		if info, ok := data.(map[string]any); ok && cmd.Action == "system_info" && err == nil {
