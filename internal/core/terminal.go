@@ -197,6 +197,8 @@ func parseDuration(s string) (time.Duration, error) {
 
 // toggle changes a setting at runtime. Ending or starting a persistent
 // session also drops the current lease, so no lease outlives the choice.
+// Turning root off does the same, so a root command already running is
+// cancelled instead of finishing as root.
 func (m *terminalMenu) toggle(name, value string) {
 	if value != "on" && value != "off" {
 		m.print("Use: %s on|off\n", name)
@@ -230,8 +232,14 @@ func (m *terminalMenu) toggle(name, value string) {
 		}
 		next.Root = on
 		m.settings.Set(next)
+		if !on {
+			m.session.Change("kick")
+		}
 	}
 	m.print("%s", m.describeSettings())
+	if name == "root" && !on {
+		m.print("Running work cancelled; completed effects are not undone. Agents must acquire again.\n")
+	}
 	if err := m.save(next); err != nil {
 		m.print("Applied now, but not saved for the next start: %v\n", err)
 	}
@@ -245,8 +253,12 @@ func (m *terminalMenu) Notify(ctx context.Context, external <-chan string) {
 			return
 		case op := <-external:
 			if op == "pause" || op == "stop" {
+				// The session changed before this notice; if the operator
+				// resumed since, the timer belongs to that resume.
 				m.control.Lock()
-				m.setAutoPause(0, nil)
+				if _, paused, _ := m.session.Snapshot(); paused {
+					m.setAutoPause(0, nil)
+				}
 				m.control.Unlock()
 			}
 			m.print("Local control command: %s\n", op)

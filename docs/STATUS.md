@@ -132,6 +132,18 @@ sedang berjalan (tes Go + pty); pesan pause/stop/execute/cancel ke helper menung
 ruang antrean hingga 2 detik alih-alih dianggap helper mati saat antrean status
 penuh (tes Go). Consent GNOME asli belum diuji.
 
+## Review race lanjutan (2026-12-12)
+
+`root off` di menu terminal kini memulai generasi baru (seperti `persist`), jadi
+`system_exec_root` yang sedang berjalan dibatalkan dan agent harus acquire lagi;
+`root on` tidak membatalkan apa pun. Pause/Stop dari `relaydesk control` tidak
+lagi menghapus timer auto-pause yang dipasang operator lewat `r 30m` setelah
+Pause itu: `Notify` hanya menghapus timer bila sesi masih paused. Keduanya punya
+tes regresi; `go test -race -count=2 ./...`, `go vet` dan `packaging/build.sh`
+bersih. Belum diperbaiki: op ke jendela helper bisa terbuang saat antrean
+`external` penuh, dan helper Wayland bisa menutup portal saat Resume cepat
+sementara aksi lama masih berjalan.
+
 ## Installer 1 baris (2026-12-11)
 
 `packaging/install.sh` (Linux) dan `packaging/install.ps1` (Windows) mengunduh
