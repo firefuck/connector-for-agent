@@ -28,7 +28,11 @@ func shell(ctx context.Context, s string) *exec.Cmd {
 	return exec.CommandContext(ctx, "/bin/sh", "-c", s)
 }
 func configureProcess(c *exec.Cmd) {
-	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// A new session is also a new process group (killed below) and has no
+	// controlling terminal: agent commands cannot open /dev/tty, prompt on
+	// the operator's terminal or push keystrokes (TIOCSTI) into the
+	// terminal menu, such as a Resume after a local Pause.
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	c.Cancel = func() error {
 		if c.Process == nil {
 			return nil

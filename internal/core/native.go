@@ -35,6 +35,7 @@ func StartNativeHelper(ctx context.Context, action func(string)) (*NativeHelper,
 	if err != nil {
 		return nil, err
 	}
+	cmd.Env = childEnv()
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

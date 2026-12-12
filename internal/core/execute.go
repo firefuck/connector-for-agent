@@ -44,6 +44,9 @@ func run(ctx context.Context, c *exec.Cmd) (map[string]any, error) {
 // whose root-owned children cannot be signalled by the connector user.
 func runCancel(ctx context.Context, c *exec.Cmd, cancel func(*exec.Cmd) error) (map[string]any, error) {
 	b := &capped{max: maxShellOutputBytes}
+	if c.Env == nil {
+		c.Env = childEnv()
+	}
 	c.Stdout = b
 	c.Stderr = b
 	configureProcess(c)
@@ -62,6 +65,32 @@ func runCancel(ctx context.Context, c *exec.Cmd, cancel func(*exec.Cmd) error) (
 	}
 	return map[string]any{"output": string(b.b), "exit_code": code, "truncated": b.truncated, "cancelled": ctx.Err() != nil}, nil
 }
+
+// childEnv is the connector's environment without RelayDesk credentials.
+// An operator may export RELAYDESK_ADMIN_TOKEN or RELAYDESK_AGENT_TOKEN in the
+// shell that starts the connector; agent commands must not read them.
+func childEnv() []string {
+	env := os.Environ()
+	out := env[:0:0]
+	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		upper := strings.ToUpper(name)
+		if strings.HasPrefix(upper, "RELAYDESK_") && (strings.Contains(upper, "TOKEN") || strings.Contains(upper, "SECRET") || strings.Contains(upper, "PASSWORD") || strings.HasSuffix(upper, "_CODE")) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+// powershellOpenURL is the Windows browser_open script. The URL travels as
+// base64: PowerShell also ends a '...' literal at the typographic quotes
+// U+2018..U+201B, which url.URL.String keeps verbatim in a query, so doubling
+// ASCII quotes alone would let a URL run arbitrary PowerShell.
+func powershellOpenURL(u string) string {
+	return "$ErrorActionPreference='Stop'; Start-Process -FilePath ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + base64.StdEncoding.EncodeToString([]byte(u)) + "')))"
+}
+
 func Execute(ctx context.Context, c Command) (any, error) {
 	a := c.Args
 	if ctx.Err() != nil {

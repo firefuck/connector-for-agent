@@ -26,8 +26,13 @@ func ConfigureSudoers(op, user string) (string, error) {
 	path := sudoersFile(user)
 	switch op {
 	case "status":
-		if _, e := os.Stat(path); e == nil {
+		_, e := os.Stat(path)
+		if e == nil {
 			return "enabled: " + path, nil
+		}
+		if !os.IsNotExist(e) {
+			// Unknown is not "disabled": the rule may still grant root.
+			return "", fmt.Errorf("cannot check %s: %w", path, e)
 		}
 		return "disabled", nil
 	case "disable":
@@ -50,6 +55,10 @@ func ConfigureSudoers(op, user string) (string, error) {
 	rule := fmt.Sprintf("# Managed by RelayDesk: remove with 'sudo relaydesk sudoers --op disable'\n%s ALL=(ALL) NOPASSWD: ALL\n", user)
 	if _, e = tmp.WriteString(rule); e == nil {
 		e = tmp.Chmod(0440)
+	}
+	if e == nil {
+		// A torn rule file after a crash would break sudo for every user.
+		e = tmp.Sync()
 	}
 	if ce := tmp.Close(); e == nil {
 		e = ce

@@ -47,3 +47,16 @@ Semua perbaikan di atas sudah masuk source lokal. Header origin rejection, auth 
 - Token lokal Windows belum DPAPI/keychain. Secret baru harus disimpan operator saat ditampilkan; respons create yang hilang tidak boleh diretry otomatis karena identitas mungkin sudah tercipta. Periksa daftar dan revoke identitas yang tokennya hilang sebelum membuat ulang.
 - Cancellation tidak mengembalikan efek yang sudah terjadi. Operasi I/O kernel/network filesystem yang macet dan subprocess yang sengaja melepaskan diri dari grup tidak memiliki jaminan penghentian mutlak. Penggunaan regular file menghilangkan kasus FIFO yang diuji, bukan semua kemungkinan macetnya filesystem.
 - Bila penyimpanan revoke gagal, server melaporkan error dan mencabut akses di memori; state lama di disk dapat aktif lagi setelah restart. Perbaiki penyimpanan dan ulangi revoke hingga berhasil sebelum restart. Ini masih batas persistensi yang perlu ditangani operator.
+
+## Hardening gateway lanjutan (2026-12-12)
+
+Hanya sisi gateway; tidak menyentuh connector, desktop backend atau packaging. Setiap butir punya tes regresi Go yang gagal sebelum perbaikan.
+
+| Temuan | Dampak / prasyarat | Perbaikan dan tes |
+| --- | --- | --- |
+| Limiter auth menghitung per alamat IPv6 penuh | Sedang untuk admin token yang dipilih operator: satu host IPv6 dapat merotasi alamat dalam /64 tanpa pernah diblokir | Budget per prefix /64; IPv4-mapped dihitung sebagai IPv4, zone dibuang. `TestAuthLimiterGroupsIPv6ByPrefix` |
+| Record audit `auth_blocked` menyimpan path request apa adanya | Sedang: client tanpa autentikasi dapat memakai path `/admin/...` ~16 KiB sehingga beberapa ratus prefix cukup untuk merotasi seluruh riwayat audit | Path dibatasi 64 byte. `TestAuthBlockedAuditRecordIsBounded` |
+| Slot request MCP (maks 256, dipakai bersama semua agent) baru dilepas setelah respons selesai ditulis | Rendah, butuh agent terautentikasi: client yang berhenti membaca respons dapat menahan slot hingga WriteTimeout dan menghabiskan slot agent lain | Slot dilepas sebelum menulis respons. `TestMCPSlotReleasedBeforeResponseWrite` |
+| State ditulis lewat temp + rename tanpa fsync direktori | Rendah, butuh crash/mati listrik: revoke yang sudah dilaporkan sukses dapat kembali ke state lama | fsync direktori setelah rename (Windows dilewati); kegagalan dilaporkan. `TestWritePrivateFileSyncsDirectoryAfterRename` |
+
+Batas yang tetap: limiter masih fail-open bila lebih dari 4096 alamat/prefix berbeda gagal dalam satu menit (pilihan sadar agar serangan terdistribusi tidak memblokir connector yang sah); jumlah koneksi tanpa autentikasi tidak dibatasi selain timeout header/body.
