@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"relaydesk/internal/client"
 	"relaydesk/internal/hostexec"
 	"runtime"
 	"time"
@@ -35,14 +36,14 @@ func Doctor(ctx context.Context, path string) DoctorReport {
 		}
 	}
 	// Never return config contents, raw URLs or network error text to the report.
-	cfg, err := ReadConfig(path)
+	cfg, err := client.ReadConfig(path)
 	if err != nil {
 		add("pairing", "missing", "Config absent or invalid. Pair this PC using relaydesk pair or the wizard.")
 	} else if cfg.Token == "" || cfg.ID == "" {
 		add("pairing", "missing", "Config lacks device identity or credential; pair again intentionally.")
 	} else {
 		add("config", "ready", "Device identity and credential are present; token not displayed.")
-		c, e := NewClient(cfg.Gateway, cfg.Token, cfg.Wireguard)
+		c, e := client.NewClient(cfg.Gateway, cfg.Token, cfg.Wireguard)
 		if e != nil {
 			add("gateway", "unsupported", "Invalid gateway URL or HTTP trust policy; use HTTPS or a verified WireGuard route.")
 		} else {
@@ -54,7 +55,7 @@ func Doctor(ctx context.Context, path string) DoctorReport {
 			e = c.Post(probe, "/diagnose", map[string]any{}, &out)
 			pc()
 			if e != nil {
-				var status *HTTPStatusError
+				var status *client.HTTPStatusError
 				if errors.As(e, &status) && (status.Status == 401 || status.Status == 403) {
 					add("pairing", "unsupported", "Gateway rejected the device credential. Check revocation; pair again intentionally if needed.")
 				} else {

@@ -4,18 +4,19 @@ import (
 	"bufio"
 	"errors"
 	"io"
+	"relaydesk/internal/client"
 	"strings"
 	"testing"
 )
 
-func wizardRun(input string, c Config, env WizardEnv) (Config, bool) {
+func wizardRun(input string, c client.Config, env WizardEnv) (client.Config, bool) {
 	return ChooseLocalSettings(bufio.NewReader(strings.NewReader(input)), io.Discard, c, env)
 }
 
 func TestWizardChoosesAndRemembersLocalSettings(t *testing.T) {
 	sudo := WizardEnv{RootProbe: func() (string, error) { return "sudo", nil }}
 	// Enter on the root question accepts the passwordless sudo default.
-	c, changed := wizardRun("2\nyes\n\n", Config{}, sudo)
+	c, changed := wizardRun("2\nyes\n\n", client.Config{}, sudo)
 	if !changed || c.Control != "terminal" || !c.Persistent || !c.Root {
 		t.Fatalf("first run: %+v changed=%v", c, changed)
 	}
@@ -27,7 +28,7 @@ func TestWizardChoosesAndRemembersLocalSettings(t *testing.T) {
 		t.Fatalf("change: %+v", c)
 	}
 	wayland := WizardEnv{Wayland: true}
-	if c, _ = wizardRun("\n\n", Config{}, wayland); c.Control != "window" || c.Root {
+	if c, _ = wizardRun("\n\n", client.Config{}, wayland); c.Control != "window" || c.Root {
 		t.Fatalf("Wayland or missing root support: %+v", c)
 	}
 }
@@ -43,10 +44,10 @@ func TestWizardRootNeedsWorkingSudo(t *testing.T) {
 		},
 		SetupSudo: func() error { configured = true; return nil },
 	}
-	if c, _ := wizardRun("1\nno\nno\n", Config{}, env); c.Root || configured {
+	if c, _ := wizardRun("1\nno\nno\n", client.Config{}, env); c.Root || configured {
 		t.Fatalf("root enabled without sudo: %+v", c)
 	}
-	if c, _ := wizardRun("1\nno\nyes\n\n", Config{}, env); !c.Root || !configured {
+	if c, _ := wizardRun("1\nno\nyes\n\n", client.Config{}, env); !c.Root || !configured {
 		t.Fatalf("sudo setup not offered: %+v", c)
 	}
 }

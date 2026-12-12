@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"relaydesk/internal/client"
 	"relaydesk/internal/protocol"
 	"strings"
 	"sync"
@@ -36,8 +37,8 @@ func TestMCPCancellationScopedToAgent(t *testing.T) {
 	device, id := pairDevice(t, admin)
 	token := agentToken(t, admin, []string{id})
 	otherToken := agentToken(t, admin, []string{id})
-	agent, _ := NewClient(admin.URL, token, false)
-	other, _ := NewClient(admin.URL, otherToken, false)
+	agent, _ := client.NewClient(admin.URL, token, false)
+	other, _ := client.NewClient(admin.URL, otherToken, false)
 	post(t, device, "/poll", map[string]any{})
 	if _, err := g.Call(token, "session_acquire", map[string]any{"device_id": id}); err != nil {
 		t.Fatal(err)
@@ -120,7 +121,7 @@ func TestBridgeConcurrentPingAndCancellation(t *testing.T) {
 	g, admin, _ := fixture(t)
 	device, id := pairDevice(t, admin)
 	token := agentToken(t, admin, []string{id})
-	agent, _ := NewClient(admin.URL, token, false)
+	agent, _ := client.NewClient(admin.URL, token, false)
 	post(t, device, "/poll", map[string]any{})
 	g.Call(token, "session_acquire", map[string]any{"device_id": id})
 	in, input := io.Pipe()
@@ -132,7 +133,7 @@ func TestBridgeConcurrentPingAndCancellation(t *testing.T) {
 	defer output.Close()
 	defer out.Close()
 	done := make(chan error, 1)
-	go func() { done <- RunMCPBridge(ctx, agent, in, out) }()
+	go func() { done <- client.RunMCPBridge(ctx, agent, in, out) }()
 	responses := make(chan map[string]any, 4)
 	go func() {
 		scanner := bufio.NewScanner(output)
@@ -217,7 +218,7 @@ func TestGatewayCloseCancelsPending(t *testing.T) {
 	var output bytes.Buffer
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if RunMCPBridge(ctx, admin, strings.NewReader(""), &output) == nil {
+	if client.RunMCPBridge(ctx, admin, strings.NewReader(""), &output) == nil {
 		t.Fatal("cancelled bridge succeeded")
 	}
 }
@@ -237,7 +238,7 @@ func (w *blockedOutput) Write(p []byte) (int, error) {
 func TestBridgeCancellationWithBlockedOutput(t *testing.T) {
 	_, admin, _ := fixture(t)
 	token := agentToken(t, admin, []string{"*"})
-	agent, _ := NewClient(admin.URL, token, false)
+	agent, _ := client.NewClient(admin.URL, token, false)
 	in, input := io.Pipe()
 	defer in.Close()
 	defer input.Close()
@@ -246,7 +247,7 @@ func TestBridgeCancellationWithBlockedOutput(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- RunMCPBridge(ctx, agent, in, output) }()
+	go func() { done <- client.RunMCPBridge(ctx, agent, in, output) }()
 	io.WriteString(input, `{"jsonrpc":"2.0","id":1,"method":"ping"}`+"\n")
 	select {
 	case <-output.entered:
@@ -279,7 +280,7 @@ func TestBridgeNotificationDoesNotBlockPing(t *testing.T) {
 	}))
 	defer server.Close()
 	defer close(release)
-	c, _ := NewClient(server.URL, "", false)
+	c, _ := client.NewClient(server.URL, "", false)
 	in, input := io.Pipe()
 	output, out := io.Pipe()
 	defer in.Close()
@@ -289,7 +290,7 @@ func TestBridgeNotificationDoesNotBlockPing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- RunMCPBridge(ctx, c, in, out) }()
+	go func() { done <- client.RunMCPBridge(ctx, c, in, out) }()
 	io.WriteString(input, `{"jsonrpc":"2.0","method":"notifications/initialized"}`+"\n")
 	select {
 	case <-entered:

@@ -5,15 +5,12 @@ import "time"
 // Protocol and resource limits are shared by the gateway, connector and bridge.
 // These are safety bounds, not deployment configuration or secret credentials.
 const (
-	maxPairBodyBytes          = 4 << 10
-	maxMCPRequests            = 256
-	maxBridgeRequests         = 32
-	maxBridgeNotifications    = 16
-	bridgeNotificationTimeout = 10 * time.Second
-	pairingLifetime           = 10 * time.Minute
-	deviceOnlineWindow        = 10 * time.Second
-	defaultLeaseDuration      = 5 * time.Minute
-	leaseCompletionGrace      = time.Minute
+	maxPairBodyBytes     = 4 << 10
+	maxMCPRequests       = 256
+	pairingLifetime      = 10 * time.Minute
+	deviceOnlineWindow   = 10 * time.Second
+	defaultLeaseDuration = 5 * time.Minute
+	leaseCompletionGrace = time.Minute
 	// A persistent session is chosen by the PC operator. It ends on release,
 	// local Pause/Stop, a new local generation, policy change or revoke.
 	persistentLeaseDuration = 100 * 365 * 24 * time.Hour

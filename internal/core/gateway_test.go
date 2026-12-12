@@ -7,13 +7,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"relaydesk/internal/client"
 	"relaydesk/internal/protocol"
 	"strings"
 	"testing"
 	"time"
 )
 
-func fixture(t *testing.T) (*Gateway, *Client, string) {
+func fixture(t *testing.T) (*Gateway, *client.Client, string) {
 	t.Helper()
 	admin := protocol.Secret()
 	g, e := NewGateway(filepath.Join(t.TempDir(), "state.json"), admin)
@@ -23,10 +24,10 @@ func fixture(t *testing.T) (*Gateway, *Client, string) {
 	s := httptest.NewServer(g)
 	t.Cleanup(s.Close)
 	t.Cleanup(func() { g.audit.Close() })
-	c, _ := NewClient(s.URL, admin, false)
+	c, _ := client.NewClient(s.URL, admin, false)
 	return g, c, admin
 }
-func post(t *testing.T, c *Client, p string, in any) map[string]any {
+func post(t *testing.T, c *client.Client, p string, in any) map[string]any {
 	t.Helper()
 	var out map[string]any
 	if e := c.Post(context.Background(), p, in, &out); e != nil {
@@ -34,9 +35,9 @@ func post(t *testing.T, c *Client, p string, in any) map[string]any {
 	}
 	return out
 }
-func pairDevice(t *testing.T, c *Client) (*Client, string) {
+func pairDevice(t *testing.T, c *client.Client) (*client.Client, string) {
 	p := post(t, c, "/admin/pair", map[string]string{"name": "test"})
-	dc, _ := NewClient(c.URL, "", false)
+	dc, _ := client.NewClient(c.URL, "", false)
 	d := post(t, dc, "/pair", map[string]any{"code": p["code"]})
 	if e := dc.Post(context.Background(), "/pair", map[string]any{"code": p["code"]}, nil); e == nil {
 		t.Fatal("pairing code replay accepted")
@@ -44,12 +45,12 @@ func pairDevice(t *testing.T, c *Client) (*Client, string) {
 	dc.Token = d["token"].(string)
 	return dc, d["id"].(string)
 }
-func agentToken(t *testing.T, c *Client, ds []string) string {
+func agentToken(t *testing.T, c *client.Client, ds []string) string {
 	return post(t, c, "/admin/agent", map[string]any{"name": "agent", "devices": ds, "tools": []string{"*"}})["token"].(string)
 }
 func TestAuthPairingPersistenceAndACL(t *testing.T) {
 	g, admin, root := fixture(t)
-	bad, _ := NewClient(admin.URL, protocol.Secret(), false)
+	bad, _ := client.NewClient(admin.URL, protocol.Secret(), false)
 	if e := bad.Post(context.Background(), "/admin/list", map[string]any{}, nil); e == nil {
 		t.Fatal("unauthorized admin")
 	}
@@ -104,7 +105,7 @@ func TestEndToEndConnectorAndMCP(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	agent, _ := NewClient(admin.URL, token, false)
+	agent, _ := client.NewClient(admin.URL, token, false)
 	call := func(name string, args map[string]any) map[string]any {
 		return post(t, agent, "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}})
 	}
@@ -172,14 +173,6 @@ func TestRevocationCancelsInFlight(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("revocation did not cancel")
-	}
-}
-func TestRejectInsecureURL(t *testing.T) {
-	if _, e := NewClient("http://example.com", "", false); e == nil {
-		t.Fatal("insecure URL accepted")
-	}
-	if _, e := NewClient("http://10.1.1.1:8787", "", true); e != nil {
-		t.Fatal(e)
 	}
 }
 func TestToolInputValidation(t *testing.T) {

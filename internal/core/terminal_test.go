@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"relaydesk/internal/client"
 	"relaydesk/internal/hostexec"
 	"relaydesk/internal/protocol"
 	"strings"
@@ -56,7 +57,7 @@ func startTerminal(t *testing.T, opts LocalOptions) (*Gateway, string, string, *
 	device, id := pairDevice(t, admin)
 	token := agentToken(t, admin, []string{id})
 	config := filepath.Join(t.TempDir(), "connector.json")
-	if e := SaveConfig(config, Config{Gateway: device.URL, ID: id}); e != nil {
+	if e := client.SaveConfig(config, client.Config{Gateway: device.URL, ID: id}); e != nil {
 		t.Fatal(e)
 	}
 	in, feed := io.Pipe()
@@ -231,7 +232,7 @@ func TestTerminalTogglesApplyNowAndAreSaved(t *testing.T) {
 	if !strings.Contains(out.String(), "Use: persist on|off") {
 		t.Fatal("bad toggle value accepted:", out.String())
 	}
-	if c, e := ReadConfig(config); e != nil || !c.Persistent {
+	if c, e := client.ReadConfig(config); e != nil || !c.Persistent {
 		t.Fatalf("persist not saved: %+v %v", c, e)
 	}
 	io.WriteString(feed, "persist off\n")
@@ -242,7 +243,7 @@ func TestTerminalTogglesApplyNowAndAreSaved(t *testing.T) {
 	if _, e := hostexec.RootMethod(context.Background()); e != nil {
 		io.WriteString(feed, "root on\n")
 		eventually(t, "root refused without sudo", func() bool { return strings.Contains(out.String(), "Root stays off") }, out.String)
-		if c, _ := ReadConfig(config); c.Root {
+		if c, _ := client.ReadConfig(config); c.Root {
 			t.Fatal("unavailable root was saved")
 		}
 		return
@@ -258,7 +259,7 @@ func TestTerminalTogglesApplyNowAndAreSaved(t *testing.T) {
 		_, e := g.Call(token, "system_exec_root", map[string]any{"device_id": id, "command": "true"})
 		return e == nil
 	})
-	if c, _ := ReadConfig(config); !c.Root || c.Persistent {
+	if c, _ := client.ReadConfig(config); !c.Root || c.Persistent {
 		t.Fatalf("root choice not saved: %+v", c)
 	}
 }
@@ -293,14 +294,14 @@ func TestTerminalResumeWhileRunningKeepsAgent(t *testing.T) {
 
 func TestSecondInstanceDoesNotOverwriteSettings(t *testing.T) {
 	_, _, _, feed, _, config, done := startTerminal(t, LocalOptions{})
-	c, _ := ReadConfig(config)
-	client, _ := NewClient(c.Gateway, "", false)
+	c, _ := client.ReadConfig(config)
+	second, _ := client.NewClient(c.Gateway, "", false)
 	in, _ := io.Pipe()
-	err := RunTerminalConnector(context.Background(), client, config, in, io.Discard, LocalOptions{Persistent: true, Remember: true, Control: "terminal"})
+	err := RunTerminalConnector(context.Background(), second, config, in, io.Discard, LocalOptions{Persistent: true, Remember: true, Control: "terminal"})
 	if err == nil || !strings.Contains(err.Error(), "already running") {
 		t.Fatal("second instance started:", err)
 	}
-	if saved, _ := ReadConfig(config); saved.Persistent || saved.Control != "" {
+	if saved, _ := client.ReadConfig(config); saved.Persistent || saved.Control != "" {
 		t.Fatalf("second instance overwrote the running one's settings: %+v", saved)
 	}
 	io.WriteString(feed, "q\n")

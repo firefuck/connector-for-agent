@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"relaydesk/internal/client"
 	"relaydesk/internal/hostexec"
 	"runtime"
 	"strings"
@@ -27,7 +28,7 @@ func DefaultWizardEnv(ctx context.Context, setup func() error) WizardEnv {
 	return env
 }
 
-func describeSettings(c Config) string {
+func describeSettings(c client.Config) string {
 	onOff := func(v bool) string {
 		if v {
 			return "on"
@@ -40,7 +41,7 @@ func describeSettings(c Config) string {
 // ChooseLocalSettings asks the operator how this PC is controlled. Saved
 // answers are reused when the operator just presses Enter. It returns true
 // when the configuration changed and should be saved.
-func ChooseLocalSettings(in *bufio.Reader, out io.Writer, c Config, env WizardEnv) (Config, bool) {
+func ChooseLocalSettings(in *bufio.Reader, out io.Writer, c client.Config, env WizardEnv) (client.Config, bool) {
 	ask := func(q string) string {
 		fmt.Fprint(out, q)
 		s, _ := in.ReadString('\n')

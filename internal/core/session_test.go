@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
+	"relaydesk/internal/client"
 	"relaydesk/internal/protocol"
 	"strings"
 	"testing"
@@ -93,7 +93,7 @@ func TestDoctorReadOnlyAndRedacted(t *testing.T) {
 	defer g.Close()
 	device, id := pairDevice(t, admin)
 	cfg := filepath.Join(t.TempDir(), "config.json")
-	if e := SaveConfig(cfg, Config{Gateway: device.URL, Token: device.Token, ID: id}); e != nil {
+	if e := client.SaveConfig(cfg, client.Config{Gateway: device.URL, Token: device.Token, ID: id}); e != nil {
 		t.Fatal(e)
 	}
 	g.mu.Lock()
@@ -126,7 +126,7 @@ func TestDoctorNeverEchoesMaliciousGatewayError(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(401); _, _ = w.Write([]byte(secret)) }))
 	defer server.Close()
 	cfg := filepath.Join(t.TempDir(), "config.json")
-	if e := SaveConfig(cfg, Config{Gateway: server.URL, Token: secret, ID: "test"}); e != nil {
+	if e := client.SaveConfig(cfg, client.Config{Gateway: server.URL, Token: secret, ID: "test"}); e != nil {
 		t.Fatal(e)
 	}
 	b, _ := json.Marshal(Doctor(context.Background(), cfg))
@@ -168,15 +168,6 @@ func TestFrameInvalidation(t *testing.T) {
 	}
 	if calls != 3 {
 		t.Fatalf("unexpected execution count %d", calls)
-	}
-}
-func TestReadConfigRejectsOversize(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "oversize")
-	if e := os.WriteFile(path, []byte(strings.Repeat("x", protocol.MaxControlBodyBytes+1)), 0600); e != nil {
-		t.Fatal(e)
-	}
-	if _, e := ReadConfig(path); e == nil {
-		t.Fatal("oversized config accepted")
 	}
 }
 
