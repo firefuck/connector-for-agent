@@ -14,7 +14,8 @@ import (
 	"path/filepath"
 	"relaydesk"
 	"relaydesk/internal/client"
-	"relaydesk/internal/core"
+	"relaydesk/internal/connector"
+	"relaydesk/internal/gateway"
 	"relaydesk/internal/hostexec"
 	"relaydesk/internal/protocol"
 	"strings"
@@ -69,7 +70,7 @@ func mainRun() error {
 	persistent := f.Bool("persistent", false, "Hold agent sessions until release or local Pause/Stop (default: saved wizard choice)")
 	window := f.Bool("window", false, "Use the local window even when the terminal menu was saved")
 	root := f.Bool("root", false, "Allow system_exec_root via passwordless sudo, Linux only (default: saved wizard choice)")
-	gateway := f.String("gateway", os.Getenv("RELAYDESK_GATEWAY"), "Gateway URL")
+	gatewayURL := f.String("gateway", os.Getenv("RELAYDESK_GATEWAY"), "Gateway URL")
 	wg := f.Bool("wireguard-http", os.Getenv("RELAYDESK_WIREGUARD_HTTP") == "1", "Allow HTTP over your WireGuard network")
 	config := f.String("config", client.DefaultConfig(), "Connector credential file")
 	name := f.String("name", "", "Device or agent name")
@@ -91,7 +92,7 @@ func mainRun() error {
 	defer stop()
 	switch os.Args[1] {
 	case "doctor":
-		report := core.Doctor(ctx, *config)
+		report := connector.Doctor(ctx, *config)
 		if *jsonOutput {
 			if e := json.NewEncoder(os.Stdout).Encode(report); e != nil {
 				return e
@@ -114,13 +115,13 @@ func mainRun() error {
 		fmt.Println(result)
 		return nil
 	case "control":
-		result, e := core.LocalControl(*config, *op)
+		result, e := connector.LocalControl(*config, *op)
 		if e != nil {
 			return e
 		}
 		return json.NewEncoder(os.Stdout).Encode(result)
 	case "gateway":
-		g, e := core.NewGateway(*state, os.Getenv("RELAYDESK_ADMIN_TOKEN"))
+		g, e := gateway.NewGateway(*state, os.Getenv("RELAYDESK_ADMIN_TOKEN"))
 		if e != nil {
 			return e
 		}
@@ -158,7 +159,7 @@ func mainRun() error {
 		if _, e := os.Stat(*config); e == nil {
 			return errors.New("configuration already exists; use a new --config or remove the old one intentionally")
 		}
-		c, e := client.NewClient(strings.TrimRight(*gateway, "/"), "", *wg)
+		c, e := client.NewClient(strings.TrimRight(*gatewayURL, "/"), "", *wg)
 		if e != nil {
 			return e
 		}
@@ -184,7 +185,7 @@ func mainRun() error {
 			return e
 		}
 		// Saved wizard/menu choices apply unless a flag says otherwise.
-		opts := core.LocalOptions{Persistent: cfg.Persistent, Root: cfg.Root}
+		opts := connector.LocalOptions{Persistent: cfg.Persistent, Root: cfg.Root}
 		useTerminal := cfg.Control == "terminal" && !*headless && !*autostart
 		f.Visit(func(v *flag.Flag) {
 			switch v.Name {
@@ -219,12 +220,12 @@ func mainRun() error {
 				return errors.New("--terminal needs an interactive terminal on stdin")
 			}
 			fmt.Fprintln(os.Stderr, "Connecting device:", cfg.ID, "— type q to stop, Ctrl+C to disconnect")
-			return core.RunTerminalConnector(ctx, c, *config, os.Stdin, os.Stdout, opts)
+			return connector.RunTerminalConnector(ctx, c, *config, os.Stdin, os.Stdout, opts)
 		}
 		fmt.Fprintln(os.Stderr, "Connecting device:", cfg.ID, "— Ctrl+C to disconnect")
-		return core.RunInteractiveConnector(ctx, c, *config, *headless, *autostart, opts)
+		return connector.RunInteractiveConnector(ctx, c, *config, *headless, *autostart, opts)
 	case "admin":
-		c, e := client.NewClient(strings.TrimRight(*gateway, "/"), os.Getenv("RELAYDESK_ADMIN_TOKEN"), *wg)
+		c, e := client.NewClient(strings.TrimRight(*gatewayURL, "/"), os.Getenv("RELAYDESK_ADMIN_TOKEN"), *wg)
 		if e != nil {
 			return e
 		}
@@ -249,7 +250,7 @@ func mainRun() error {
 		fmt.Println(string(b))
 		return nil
 	case "mcp":
-		c, e := client.NewClient(strings.TrimRight(*gateway, "/"), os.Getenv("RELAYDESK_AGENT_TOKEN"), *wg)
+		c, e := client.NewClient(strings.TrimRight(*gatewayURL, "/"), os.Getenv("RELAYDESK_AGENT_TOKEN"), *wg)
 		if e != nil {
 			return e
 		}
@@ -294,13 +295,13 @@ func wizard() error {
 	fmt.Println("Config:", filepath.Clean(path))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	cfg, changed := core.ChooseLocalSettings(reader, os.Stdout, cfg, core.DefaultWizardEnv(ctx, setupSudo))
+	cfg, changed := connector.ChooseLocalSettings(reader, os.Stdout, cfg, connector.DefaultWizardEnv(ctx, setupSudo))
 	// Saved by the connector after it takes the lock, never by a second instance.
-	opts := core.LocalOptions{Persistent: cfg.Persistent, Root: cfg.Root, Remember: changed, Control: cfg.Control}
+	opts := connector.LocalOptions{Persistent: cfg.Persistent, Root: cfg.Root, Remember: changed, Control: cfg.Control}
 	if cfg.Control == "terminal" {
-		return core.RunTerminalConnector(ctx, c, path, reader, os.Stdout, opts)
+		return connector.RunTerminalConnector(ctx, c, path, reader, os.Stdout, opts)
 	}
-	return core.RunInteractiveConnector(ctx, c, path, false, false, opts)
+	return connector.RunInteractiveConnector(ctx, c, path, false, false, opts)
 }
 
 // setupSudo re-runs this binary through sudo so the password prompt and the
