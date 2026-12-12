@@ -110,10 +110,20 @@ class Portal:
     # wanted() afterwards keeps a Pause that raced with the clear.
     wanted = staticmethod(lambda: True)
 
+    # Held for a whole execute() and by close()/start() teardown, so a quick
+    # Pause+Resume never closes the pipeline, fd or session under a running
+    # job, and pressed keys/buttons are released on the old session first.
+    # Pause already set cancel and the job's event, so the job stops at its
+    # next check(); the wait stays short (a few portal calls, 3 s timeout each)
+    # even when close() runs on the GTK main thread. Reentrant because start()
+    # calls close(). One Portal per helper process, so a class attribute.
+    executing = threading.RLock()
+
     def start(self, wanted=None):
-        self.close()
-        if wanted is not None: self.wanted = wanted
-        self.cancel.clear()
+        with self.executing:
+            self.close()
+            if wanted is not None: self.wanted = wanted
+            self.cancel.clear()
         if not self.wanted(): raise RuntimeError('Paused locally before sharing started')
         token = 's' + secrets.token_hex(12)
         result = self.request(RD, 'CreateSession', '(a{sv})', [{'session_handle_token': GLib.Variant('s', token)}])
@@ -148,20 +158,21 @@ class Portal:
 
     def close(self):
         self.cancel.set()
-        self.frame_id = None
-        if self.closed_subscription is not None:
-            self.bus.signal_unsubscribe(self.closed_subscription)
-            self.closed_subscription = None
-        if self.pipeline is not None:
-            self.pipeline.set_state(self.Gst.State.NULL)
-            self.pipeline = None
-        if self.fd is not None:
-            os.close(self.fd)
-            self.fd = None
-        if self.session:
-            try: self.call('org.freedesktop.portal.Session', 'Close', '()', (), self.session)
-            except Exception: pass
-            self.session = None
+        with self.executing:
+            self.frame_id = None
+            if self.closed_subscription is not None:
+                self.bus.signal_unsubscribe(self.closed_subscription)
+                self.closed_subscription = None
+            if self.pipeline is not None:
+                self.pipeline.set_state(self.Gst.State.NULL)
+                self.pipeline = None
+            if self.fd is not None:
+                os.close(self.fd)
+                self.fd = None
+            if self.session:
+                try: self.call('org.freedesktop.portal.Session', 'Close', '()', (), self.session)
+                except Exception: pass
+                self.session = None
 
     def notify(self, method, suffix, *args):
         if self.cancel.is_set() or not self.session: raise RuntimeError('Desktop consent is inactive')
@@ -175,6 +186,9 @@ class Portal:
             except Exception: self.cancel.set()
 
     def execute(self, action, args, cancelled):
+        with self.executing: return self.run(action, args, cancelled)
+
+    def run(self, action, args, cancelled):
         def check():
             if cancelled.is_set() or self.cancel.is_set(): raise RuntimeError('Desktop operation cancelled; inspect state before retrying')
         check()

@@ -246,23 +246,22 @@ func (m *terminalMenu) toggle(name, value string) {
 }
 
 // Notify reports Pause/Stop requested through `relaydesk control`.
-func (m *terminalMenu) Notify(ctx context.Context, external <-chan string) {
+func (m *terminalMenu) Notify(ctx context.Context, notices *localNotices) {
 	for {
-		select {
-		case <-ctx.Done():
+		op, ok := notices.Next(ctx)
+		if !ok {
 			return
-		case op := <-external:
-			if op == "pause" || op == "stop" {
-				// The session changed before this notice; if the operator
-				// resumed since, the timer belongs to that resume.
-				m.control.Lock()
-				if _, paused, _ := m.session.Snapshot(); paused {
-					m.setAutoPause(0, nil)
-				}
-				m.control.Unlock()
-			}
-			m.print("Local control command: %s\n", op)
 		}
+		if op == "pause" || op == "stop" {
+			// The session changed before this notice; if the operator
+			// resumed since, the timer belongs to that resume.
+			m.control.Lock()
+			if _, paused, _ := m.session.Snapshot(); paused {
+				m.setAutoPause(0, nil)
+			}
+			m.control.Unlock()
+		}
+		m.print("Local control command: %s\n", op)
 	}
 }
 

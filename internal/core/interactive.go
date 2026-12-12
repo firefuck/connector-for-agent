@@ -82,13 +82,12 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 			session.Change(op)
 		}
 	}
-	external := make(chan string, 4)
+	// Pause/Stop from `relaydesk control` must reach the window or menu even
+	// while it is busy, so notices coalesce instead of being dropped.
+	notices := newLocalNotices()
 	localAction := func(op string) {
 		action(op)
-		select {
-		case external <- op:
-		default:
-		}
+		notices.Post(op)
 	}
 	closeControl, e := startLocalControl(ctx, config, localAction, session)
 	if e != nil {
@@ -108,7 +107,7 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 		o.Status = menu.Status
 		o.Activity = menu.Activity
 		o.Execute = FrameExecutor(session, localExecutor("terminal", Capabilities))
-		go menu.Notify(ctx, external)
+		go menu.Notify(ctx, notices)
 		go menu.Read(ctx, in, action)
 	} else if !headless {
 		helper, e := StartNativeHelper(ctx, action)
@@ -116,19 +115,13 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 			return e
 		}
 		defer helper.Close()
-		go func() {
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case op := <-external:
-					if !helper.SendWait(ctx, map[string]any{"op": op}) && ctx.Err() == nil {
-						helper.Close()
-						return
-					}
-				}
+		go forwardNotices(ctx, notices, func(op string) bool {
+			if !helper.SendWait(ctx, map[string]any{"op": op}) && ctx.Err() == nil {
+				helper.Close()
+				return false
 			}
-		}()
+			return true
+		})
 		o.Status = helper.Status
 		o.Execute = FrameExecutor(session, func(work context.Context, cmd Command) (any, error) {
 			if isWayland() && strings.HasPrefix(cmd.Action, "desktop_") {
