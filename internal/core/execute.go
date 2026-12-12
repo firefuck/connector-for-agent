@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"relaydesk/internal/protocol"
+	"relaydesk/internal/securefile"
 	"runtime"
 	"strings"
 	"sync"
@@ -110,7 +111,7 @@ func Execute(ctx context.Context, c protocol.Command) (any, error) {
 		cmd.Dir = value(a, "cwd")
 		return run(ctx, cmd)
 	case "files_read":
-		f, e := openRegularFile(value(a, "path"), os.O_RDONLY)
+		f, e := securefile.OpenRegularFile(value(a, "path"), os.O_RDONLY)
 		if e != nil {
 			return nil, e
 		}
@@ -132,7 +133,7 @@ func Execute(ctx context.Context, c protocol.Command) (any, error) {
 		if overwrite, _ := a["overwrite"].(bool); overwrite {
 			flags = os.O_CREATE | os.O_WRONLY
 		}
-		f, e := openRegularFile(value(a, "path"), flags)
+		f, e := securefile.OpenRegularFile(value(a, "path"), flags)
 		if e != nil {
 			return nil, e
 		}
@@ -158,7 +159,7 @@ func Execute(ctx context.Context, c protocol.Command) (any, error) {
 		if !info.IsDir() {
 			return nil, errors.New("directory required")
 		}
-		f, e := os.OpenFile(path, os.O_RDONLY|nonblockFileFlag, 0)
+		f, e := os.OpenFile(path, os.O_RDONLY|securefile.ONonblock, 0)
 		if e != nil {
 			return nil, e
 		}
@@ -184,30 +185,4 @@ func Execute(ctx context.Context, c protocol.Command) (any, error) {
 		}
 		return nil, fmt.Errorf("unsupported action: %s", c.Action)
 	}
-}
-
-func openRegularFile(path string, flags int) (*os.File, error) {
-	// Preflight also avoids opening named pipes on Windows. Recheck the handle
-	// before reading/truncating; Linux additionally opens nonblocking to close
-	// the FIFO replacement race between stat and open.
-	info, err := os.Stat(path)
-	if err == nil && !info.Mode().IsRegular() {
-		return nil, errors.New("only regular files are supported")
-	}
-	if err != nil && !(os.IsNotExist(err) && flags&os.O_CREATE != 0) {
-		return nil, err
-	}
-	f, err := os.OpenFile(path, flags|nonblockFileFlag, 0600)
-	if err != nil {
-		return nil, err
-	}
-	info, err = f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		f.Close()
-		if err != nil {
-			return nil, err
-		}
-		return nil, errors.New("only regular files are supported")
-	}
-	return f, nil
 }

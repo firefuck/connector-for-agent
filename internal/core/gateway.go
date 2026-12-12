@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"relaydesk/internal/securefile"
 	"sync"
 	"time"
 )
@@ -82,7 +83,7 @@ func (g *Gateway) save() error {
 	if e != nil {
 		return e
 	}
-	return writePrivateFile(g.Path, b)
+	return securefile.WritePrivateFile(g.Path, b)
 }
 
 // log appends one audit record; callers hold g.mu. The log keeps one previous

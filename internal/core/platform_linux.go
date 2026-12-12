@@ -15,8 +15,6 @@ import (
 	"time"
 )
 
-const nonblockFileFlag = syscall.O_NONBLOCK
-
 func Capabilities() []string {
 	v := []string{"system_exec", "files"}
 	if os.Getenv("XDG_SESSION_TYPE") != "wayland" && os.Getenv("DISPLAY") != "" {
