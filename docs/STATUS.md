@@ -152,6 +152,24 @@ dulu. Tes `integration/test_portal_backend.py` (TeardownTest) hanya dijalankan
 dengan stub `gi` karena di sini tidak ada typelib Gtk/Gst; **belum diuji di
 GNOME Wayland asli, portal, PipeWire maupun GStreamer.**
 
+## Struktur paket (2026-12-12)
+
+`internal/core` yang dulu satu paket besar sekarang dipecah, tanpa ubah perilaku:
+`internal/protocol` (tipe wire, versi MCP, `Secret`, batas pesan),
+`internal/securefile` (tulis file privat atomik + sync direktori, open regular
+file), `internal/hostexec` (shell, root via `sudo -n`, sudoers, file, browser,
+backend desktop), `internal/client` (HTTP client, file credential, bridge MCP),
+`internal/connector` (loop connector, sesi lokal, frame guard, window/menu,
+wizard, doctor, helper `native/`), `internal/gateway` (auth, izin, lease,
+dispatch, MCP, admin, dashboard `web/`) dan `internal/testutil` (helper tes).
+Gateway tidak meng-import connector/hostexec; CI sekarang ngecek itu. Kode
+dipindah apa adanya, cuma identifier yang perlu lintas paket yang di-export.
+Jumlah tes Go tetap 76, semuanya ikut pindah ke paket kodenya. Ada `Makefile`
+(`make check`, `make build`). `gofmt`, `go vet` Linux/Windows,
+`go test -race -count=1 ./...` dan `packaging/build.sh` bersih. Tes X11 sekarang
+`RELAYDESK_X11_TEST=1 go test -race ./internal/hostexec -run '^TestLinux'`;
+belum dijalankan ulang di sini (tanpa Xvfb), begitu juga GUI/Wayland/Windows.
+
 ## Installer 1 baris (2026-12-11)
 
 `packaging/install.sh` (Linux) dan `packaging/install.ps1` (Windows) mengunduh

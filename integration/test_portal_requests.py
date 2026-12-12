@@ -6,7 +6,7 @@ import threading
 import unittest
 from gi.repository import Gio, GLib
 
-spec=importlib.util.spec_from_file_location('native',Path(__file__).resolve().parents[1]/'internal/core/native/linux.py')
+spec=importlib.util.spec_from_file_location('native',Path(__file__).resolve().parents[1]/'internal/connector/native/linux.py')
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 
 class RequestTest(unittest.TestCase):

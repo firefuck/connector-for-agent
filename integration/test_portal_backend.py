@@ -8,7 +8,7 @@ import threading
 import time
 import unittest
 
-path=pathlib.Path(__file__).resolve().parents[1]/'internal/core/native/linux.py'
+path=pathlib.Path(__file__).resolve().parents[1]/'internal/connector/native/linux.py'
 spec=importlib.util.spec_from_file_location('relaydesk_native',path)
 helper=importlib.util.module_from_spec(spec);spec.loader.exec_module(helper)
 import gi

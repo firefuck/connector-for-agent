@@ -620,9 +620,16 @@ Jika revoke melaporkan kegagalan menyimpan state, akses dicabut di memori tetapi
 Perintah berikut untuk pengembang, dari root repository. Dependency browser/SDK hanya diperlukan untuk tes; core Go memakai standard library; helper desktop Linux memerlukan Python GI/GTK/GStreamer dan Windows memakai PowerShell/.NET. Gateway tetap tidak membutuhkan runtime GUI.
 
 ```sh
-gofmt -w identity.go cmd internal
-go test -race ./...
-go vet ./...
+make check            # gofmt -l, go vet Linux+Windows, go test -race -count=1
+sh packaging/build.sh # atau: make build
+```
+
+Tanpa `make`, jalankan langsung:
+
+```sh
+gofmt -w .
+go vet ./... && GOOS=windows go vet ./...
+go test -race -count=1 ./...
 sh packaging/build.sh
 ```
 
@@ -639,7 +646,7 @@ sh packaging/test-deb-container.sh
 RELAYDESK_TEST_DISTRO=ubuntu22 sh packaging/test-deb-container.sh
 
 # GUI X11 terisolasi: membutuhkan Xvfb, xdotool, xclip, ImageMagick, Python tkinter.
-RELAYDESK_X11_TEST=1 go test -race ./internal/core -run '^TestLinux' -count=1 -v
+RELAYDESK_X11_TEST=1 go test -race ./internal/hostexec -run '^TestLinux' -count=1 -v
 
 # GTK lokal + Pause shell + Stop offline (Xvfb), bukan GNOME asli.
 python3 integration/test_local_controls.py
@@ -680,10 +687,16 @@ Implementasi desktop aktif, kontrol lokal dan doctor tersedia; acceptance pada G
 | Path | Isi |
 | --- | --- |
 | `identity.go` | Nama/versi produk serta lisensi dan notice yang di-embed; bukan konfigurasi deployment |
-| `internal/core/limits.go` | Batas resource/protokol bersama gateway, connector dan bridge |
 | `cmd/relaydesk/` | CLI, wizard dan lifecycle proses |
-| `internal/core/` | Gateway, auth/izin, MCP, connector, execution dan backend OS |
-| `internal/core/web/` | HTML/CSS/JS dashboard yang di-embed ke binary; tanpa build frontend terpisah |
+| `internal/protocol/` | Tipe wire (Command/Result/RPC), versi MCP, ID token dan batas pesan bersama |
+| `internal/securefile/` | Tulis file privat atomik (+ sync direktori) dan open khusus regular file |
+| `internal/hostexec/` | Eksekusi aksi di host: shell, root via `sudo -n`, sudoers, file, browser, backend desktop OS |
+| `internal/client/` | HTTP client gateway, file credential connector dan bridge MCP stdio |
+| `internal/connector/` | Loop connector, sesi lokal Pause/Stop, frame guard, window/menu terminal, wizard, doctor, helper native |
+| `internal/gateway/` | Gateway: auth/izin, lease, dispatch, MCP, admin API, audit, rate limit |
+| `internal/gateway/web/` | HTML/CSS/JS dashboard yang di-embed ke binary; tanpa build frontend terpisah |
+| `internal/testutil/` | Helper tes bersama (hanya dipakai file `_test.go`) |
+| `Makefile` | `make check` (format, vet Linux/Windows, race test) dan `make build` |
 | `packaging/` | Build, integrasi desktop, install/uninstall dan smoke tests |
 | `integration/` | Tes SDK MCP dan browser |
 | `docs/images/` | Screenshot dashboard dengan data contoh |
