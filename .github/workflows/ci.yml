@@ -24,7 +24,7 @@ jobs:
           go-version: '1.27.3'
           cache: false
       - name: Format
-        run: test -z "$(gofmt -l identity.go cmd internal)"
+        run: test -z "$(gofmt -l .)"
       - name: Vet (Linux and Windows)
         run: |
           go vet ./...
