@@ -5,3 +5,14 @@ dist/
 *.log
 .venv*/
 __pycache__/
+.env.*
+!.env.example
+/relaydesk
+/relaydesk.exe
+*.test
+*.out
+coverage*
+node_modules/
+.idea/
+.vscode/
+.DS_Store
