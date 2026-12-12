@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"relaydesk/internal/protocol"
+	"relaydesk/internal/securefile"
 	"runtime"
 	"strings"
 	"sync"
@@ -185,7 +186,7 @@ func TestSaveConfigPrivateReplacementAndFailure(t *testing.T) {
 	}
 	directory := filepath.Join(t.TempDir(), "directory")
 	os.Mkdir(directory, 0700)
-	if err := writePrivateFile(directory, []byte("secret")); err == nil {
+	if err := securefile.WritePrivateFile(directory, []byte("secret")); err == nil {
 		t.Fatal("expected rename failure")
 	}
 	entries, _ := os.ReadDir(filepath.Dir(directory))

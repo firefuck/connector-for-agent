@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"relaydesk"
 	"relaydesk/internal/protocol"
+	"relaydesk/internal/securefile"
 	"strings"
 	"time"
 )
@@ -133,11 +134,11 @@ func SaveConfig(path string, c Config) error {
 		return e
 	}
 	b, _ := json.MarshalIndent(c, "", "  ")
-	return writePrivateFile(path, b)
+	return securefile.WritePrivateFile(path, b)
 }
 func ReadConfig(path string) (Config, error) {
 	var c Config
-	f, e := openRegularFile(path, os.O_RDONLY)
+	f, e := securefile.OpenRegularFile(path, os.O_RDONLY)
 	if e != nil {
 		return c, e
 	}

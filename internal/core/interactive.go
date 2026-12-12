@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"relaydesk/internal/protocol"
+	"relaydesk/internal/securefile"
 	"runtime"
 	"strings"
 )
@@ -70,7 +71,7 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 			// --duration, logout or a lost window end this process without
 			// disabling the next autostart, which starts paused anyway.
 			if ctx.Err() == nil {
-				if e := writePrivateFile(marker, []byte("Stopped locally. Explicit start is required.\n")); e != nil {
+				if e := securefile.WritePrivateFile(marker, []byte("Stopped locally. Explicit start is required.\n")); e != nil {
 					fmt.Fprintln(os.Stderr, "Could not save local Stop marker; disable autostart manually")
 				}
 			}
