@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"relaydesk/internal/client"
 	"relaydesk/internal/hostexec"
 	"relaydesk/internal/protocol"
 	"runtime"
@@ -54,10 +55,10 @@ func (s *LocalSettings) Set(o LocalOptions) {
 	s.mu.Unlock()
 }
 
-func RunConnector(ctx context.Context, c *Client) error {
+func RunConnector(ctx context.Context, c *client.Client) error {
 	return RunConnectorWithOptions(ctx, c, ConnectorOptions{})
 }
-func RunConnectorWithOptions(ctx context.Context, c *Client, o ConnectorOptions) error {
+func RunConnectorWithOptions(ctx context.Context, c *client.Client, o ConnectorOptions) error {
 	if o.Session == nil {
 		o.Session = NewLocalSession(false)
 	}

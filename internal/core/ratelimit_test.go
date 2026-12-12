@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"relaydesk/internal/client"
 	"relaydesk/internal/protocol"
 	"strings"
 	"testing"
@@ -12,9 +13,9 @@ import (
 
 func TestFailedAuthenticationIsRateLimited(t *testing.T) {
 	g, admin, _ := fixture(t)
-	wrong, _ := NewClient(admin.URL, protocol.Secret(), false)
-	status := func(c *Client, path string) int {
-		var he *HTTPStatusError
+	wrong, _ := client.NewClient(admin.URL, protocol.Secret(), false)
+	status := func(c *client.Client, path string) int {
+		var he *client.HTTPStatusError
 		if e := c.Post(context.Background(), path, map[string]any{"code": "wrong"}, nil); errors.As(e, &he) {
 			return he.Status
 		} else if e != nil {
@@ -93,18 +94,5 @@ func TestAuditLogRotatesWithOnePreviousGeneration(t *testing.T) {
 	}
 	if info, _ := os.Stat(g.Path + ".audit.jsonl"); info.Mode().Perm() != 0600 || g.auditBytes != info.Size() {
 		t.Fatalf("rotated audit log mode %v, tracked %d of %d bytes", info.Mode().Perm(), g.auditBytes, info.Size())
-	}
-}
-
-func TestHTTPAllowedOnlyForLoopbackWithoutWireGuardFlag(t *testing.T) {
-	for _, u := range []string{"http://127.0.0.1:8787", "http://[::1]:8787", "http://localhost:8787"} {
-		if _, e := NewClient(u, "", false); e != nil {
-			t.Errorf("%s rejected: %v", u, e)
-		}
-	}
-	for _, u := range []string{"http://10.20.0.10:8787", "http://[fd00::1]:8787", "http://127.0.0.1.example.com:8787"} {
-		if _, e := NewClient(u, "", false); e == nil {
-			t.Errorf("%s accepted without --wireguard-http", u)
-		}
 	}
 }

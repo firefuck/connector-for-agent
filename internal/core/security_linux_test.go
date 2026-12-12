@@ -3,6 +3,7 @@ package core
 import (
 	"os"
 	"path/filepath"
+	"relaydesk/internal/client"
 	"relaydesk/internal/protocol"
 	"testing"
 )
@@ -13,7 +14,7 @@ func TestCredentialAndStateWritesDoNotFollowSymlinks(t *testing.T) {
 	os.WriteFile(victim, []byte("unchanged"), 0644)
 	config := filepath.Join(dir, "config.json")
 	os.Symlink(victim, config)
-	if err := SaveConfig(config, Config{Token: "synthetic-secret"}); err != nil {
+	if err := client.SaveConfig(config, client.Config{Token: "synthetic-secret"}); err != nil {
 		t.Fatal(err)
 	}
 	g, err := NewGateway(filepath.Join(dir, "state.json"), protocol.Secret())

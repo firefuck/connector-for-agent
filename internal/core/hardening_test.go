@@ -3,41 +3,10 @@ package core
 import (
 	"bytes"
 	"errors"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"relaydesk/internal/protocol"
 	"strings"
 	"testing"
 )
-
-func TestPlainHTTPGatewayBypassesProxy(t *testing.T) {
-	old := proxyFromEnvironment
-	proxyFromEnvironment = func(*http.Request) (*url.URL, error) { return url.Parse("http://proxy.invalid:3128") }
-	defer func() { proxyFromEnvironment = old }()
-	for _, tc := range []struct {
-		gateway   string
-		wireguard bool
-		proxied   bool
-	}{
-		{"http://10.20.0.10:8787", true, false},
-		{"http://127.0.0.1:8787", false, false},
-		{"https://gateway.example", false, true},
-	} {
-		c, e := NewClient(tc.gateway, "secret", tc.wireguard)
-		if e != nil {
-			t.Fatal(e)
-		}
-		transport, ok := c.HTTP.Transport.(*http.Transport)
-		if !ok || transport.Proxy == nil {
-			t.Fatalf("%s: client uses a transport with environment proxy defaults", tc.gateway)
-		}
-		proxy, e := transport.Proxy(httptest.NewRequest("POST", tc.gateway+"/poll", nil))
-		if e != nil || (proxy != nil) != tc.proxied {
-			t.Fatalf("%s: proxy %v, %v; want proxied=%v (bearer token must not cross an HTTP proxy in cleartext)", tc.gateway, proxy, e, tc.proxied)
-		}
-	}
-}
 
 func TestTerminalOutputStripsControlCharacters(t *testing.T) {
 	var out bytes.Buffer

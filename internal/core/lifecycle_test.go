@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"relaydesk/internal/client"
 	"relaydesk/internal/protocol"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ func TestSessionCancellationIsolation(t *testing.T) {
 		t.Run(operation, func(t *testing.T) {
 			g, admin, _ := fixture(t)
 			defer g.Close()
-			var devices [2]*Client
+			var devices [2]*client.Client
 			var ids, tokens, agents, jobs [2]string
 			var done [2]chan error
 			ctx, cancel := context.WithCancel(context.Background())

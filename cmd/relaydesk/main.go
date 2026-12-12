@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"relaydesk"
+	"relaydesk/internal/client"
 	"relaydesk/internal/core"
 	"relaydesk/internal/hostexec"
 	"relaydesk/internal/protocol"
@@ -70,7 +71,7 @@ func mainRun() error {
 	root := f.Bool("root", false, "Allow system_exec_root via passwordless sudo, Linux only (default: saved wizard choice)")
 	gateway := f.String("gateway", os.Getenv("RELAYDESK_GATEWAY"), "Gateway URL")
 	wg := f.Bool("wireguard-http", os.Getenv("RELAYDESK_WIREGUARD_HTTP") == "1", "Allow HTTP over your WireGuard network")
-	config := f.String("config", core.DefaultConfig(), "Connector credential file")
+	config := f.String("config", client.DefaultConfig(), "Connector credential file")
 	name := f.String("name", "", "Device or agent name")
 	code := f.String("code", "", "One-time pairing code; prefer RELAYDESK_PAIR_CODE")
 	listen := f.String("listen", "127.0.0.1:8787", "Gateway bind address")
@@ -157,7 +158,7 @@ func mainRun() error {
 		if _, e := os.Stat(*config); e == nil {
 			return errors.New("configuration already exists; use a new --config or remove the old one intentionally")
 		}
-		c, e := core.NewClient(strings.TrimRight(*gateway, "/"), "", *wg)
+		c, e := client.NewClient(strings.TrimRight(*gateway, "/"), "", *wg)
 		if e != nil {
 			return e
 		}
@@ -168,17 +169,17 @@ func mainRun() error {
 		if e = c.Post(ctx, "/pair", map[string]string{"code": *code, "name": *name}, &out); e != nil {
 			return e
 		}
-		if e = core.SaveConfig(*config, core.Config{Gateway: c.URL, Token: out.Token, ID: out.ID, Wireguard: *wg}); e != nil {
+		if e = client.SaveConfig(*config, client.Config{Gateway: c.URL, Token: out.Token, ID: out.ID, Wireguard: *wg}); e != nil {
 			return e
 		}
 		fmt.Println("Paired device:", out.ID, "\nSaved configuration:", *config)
 		return nil
 	case "connector":
-		cfg, e := core.ReadConfig(*config)
+		cfg, e := client.ReadConfig(*config)
 		if e != nil {
 			return e
 		}
-		c, e := core.NewClient(cfg.Gateway, cfg.Token, cfg.Wireguard)
+		c, e := client.NewClient(cfg.Gateway, cfg.Token, cfg.Wireguard)
 		if e != nil {
 			return e
 		}
@@ -223,7 +224,7 @@ func mainRun() error {
 		fmt.Fprintln(os.Stderr, "Connecting device:", cfg.ID, "— Ctrl+C to disconnect")
 		return core.RunInteractiveConnector(ctx, c, *config, *headless, *autostart, opts)
 	case "admin":
-		c, e := core.NewClient(strings.TrimRight(*gateway, "/"), os.Getenv("RELAYDESK_ADMIN_TOKEN"), *wg)
+		c, e := client.NewClient(strings.TrimRight(*gateway, "/"), os.Getenv("RELAYDESK_ADMIN_TOKEN"), *wg)
 		if e != nil {
 			return e
 		}
@@ -248,12 +249,12 @@ func mainRun() error {
 		fmt.Println(string(b))
 		return nil
 	case "mcp":
-		c, e := core.NewClient(strings.TrimRight(*gateway, "/"), os.Getenv("RELAYDESK_AGENT_TOKEN"), *wg)
+		c, e := client.NewClient(strings.TrimRight(*gateway, "/"), os.Getenv("RELAYDESK_AGENT_TOKEN"), *wg)
 		if e != nil {
 			return e
 		}
 		go func() { <-ctx.Done(); _ = os.Stdin.Close(); _ = os.Stdout.Close() }()
-		return core.RunMCPBridge(ctx, c, os.Stdin, os.Stdout)
+		return client.RunMCPBridge(ctx, c, os.Stdin, os.Stdout)
 	}
 	return errors.New("unknown command; use relaydesk help")
 }
@@ -261,7 +262,7 @@ func wizard() error {
 	reader := bufio.NewReader(os.Stdin)
 	ask := func(q string) string { fmt.Print(q); s, _ := reader.ReadString('\n'); return strings.TrimSpace(s) }
 	fmt.Printf("%s connector %s\nWindows / Linux X11 / GNOME Wayland. Local controls open after pairing.\n", relaydesk.Name, relaydesk.Version)
-	path := core.DefaultConfig()
+	path := client.DefaultConfig()
 	if _, e := os.Stat(path); os.IsNotExist(e) {
 		u := ask("Gateway URL: ")
 		code := ask("Pairing code: ")
@@ -270,7 +271,7 @@ func wizard() error {
 		if strings.HasPrefix(u, "http://") {
 			wg = strings.EqualFold(ask("Is this your trusted WireGuard network? (yes/no): "), "yes")
 		}
-		c, e := core.NewClient(strings.TrimRight(u, "/"), "", wg)
+		c, e := client.NewClient(strings.TrimRight(u, "/"), "", wg)
 		if e != nil {
 			return e
 		}
@@ -278,15 +279,15 @@ func wizard() error {
 		if e = c.Post(context.Background(), "/pair", map[string]string{"code": code, "name": name}, &out); e != nil {
 			return e
 		}
-		if e = core.SaveConfig(path, core.Config{Gateway: c.URL, Token: out.Token, ID: out.ID, Wireguard: wg}); e != nil {
+		if e = client.SaveConfig(path, client.Config{Gateway: c.URL, Token: out.Token, ID: out.ID, Wireguard: wg}); e != nil {
 			return e
 		}
 	}
-	cfg, e := core.ReadConfig(path)
+	cfg, e := client.ReadConfig(path)
 	if e != nil {
 		return e
 	}
-	c, e := core.NewClient(cfg.Gateway, cfg.Token, cfg.Wireguard)
+	c, e := client.NewClient(cfg.Gateway, cfg.Token, cfg.Wireguard)
 	if e != nil {
 		return e
 	}

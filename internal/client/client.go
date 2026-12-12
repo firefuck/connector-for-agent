@@ -1,4 +1,6 @@
-package core
+// Package client is the authenticated HTTP client for the gateway, the saved
+// connector credential file and the stdio MCP bridge.
+package client
 
 import (
 	"bytes"

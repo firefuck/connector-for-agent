@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"relaydesk/internal/client"
 	"relaydesk/internal/hostexec"
 	"relaydesk/internal/protocol"
 	"relaydesk/internal/securefile"
@@ -19,7 +20,7 @@ func isWayland() bool {
 
 // RunInteractiveConnector keeps control UI and backend in child processes with
 // private pipes. No local Resume API or remote Resume MCP tool is provided.
-func RunInteractiveConnector(ctx context.Context, c *Client, config string, headless, autostart bool, opts LocalOptions) error {
+func RunInteractiveConnector(ctx context.Context, c *client.Client, config string, headless, autostart bool, opts LocalOptions) error {
 	return runLocalConnector(ctx, c, config, headless, autostart, opts, nil, nil)
 }
 
@@ -36,14 +37,14 @@ type LocalOptions struct {
 // RunTerminalConnector replaces the local window with a text menu on the
 // caller's terminal. Resume is still an explicit local action; the menu is
 // never reachable from the gateway, MCP or the Unix control socket.
-func RunTerminalConnector(ctx context.Context, c *Client, config string, in io.Reader, out io.Writer, opts LocalOptions) error {
+func RunTerminalConnector(ctx context.Context, c *client.Client, config string, in io.Reader, out io.Writer, opts LocalOptions) error {
 	if isWayland() {
 		return errors.New("GNOME Wayland needs the local control window for portal consent; run without --terminal")
 	}
 	return runLocalConnector(ctx, c, config, false, false, opts, in, out)
 }
 
-func runLocalConnector(ctx context.Context, c *Client, config string, headless, autostart bool, opts LocalOptions, in io.Reader, out io.Writer) error {
+func runLocalConnector(ctx context.Context, c *client.Client, config string, headless, autostart bool, opts LocalOptions, in io.Reader, out io.Writer) error {
 	terminal := in != nil && out != nil
 	rootMethod := ""
 	if opts.Root {
@@ -170,7 +171,7 @@ func localExecutor(control string, capabilities func() []string) func(context.Co
 
 // saveLocalOptions remembers runtime choices for the next start.
 func saveLocalOptions(config string, v LocalOptions) error {
-	c, err := ReadConfig(config)
+	c, err := client.ReadConfig(config)
 	if err != nil {
 		return err
 	}
@@ -178,5 +179,5 @@ func saveLocalOptions(config string, v LocalOptions) error {
 	if v.Control != "" {
 		c.Control = v.Control
 	}
-	return SaveConfig(config, c)
+	return client.SaveConfig(config, c)
 }

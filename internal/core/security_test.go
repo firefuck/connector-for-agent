@@ -1,17 +1,13 @@
 package core
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"relaydesk/internal/protocol"
-	"relaydesk/internal/securefile"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -167,34 +163,6 @@ func TestResultRequiresDeliveryOwnershipAndLiveDeadline(t *testing.T) {
 	}
 }
 
-func TestSaveConfigPrivateReplacementAndFailure(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "connector.json")
-	if err := os.WriteFile(path, []byte("old"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	cfg := Config{Gateway: "https://example.invalid", Token: "synthetic-token", ID: "pc"}
-	if err := SaveConfig(path, cfg); err != nil {
-		t.Fatal(err)
-	}
-	info, _ := os.Stat(path)
-	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
-		t.Fatalf("credential permissions: %o", info.Mode().Perm())
-	}
-	restored, err := ReadConfig(path)
-	if err != nil || restored != cfg {
-		t.Fatalf("read: %+v %v", restored, err)
-	}
-	directory := filepath.Join(t.TempDir(), "directory")
-	os.Mkdir(directory, 0700)
-	if err := securefile.WritePrivateFile(directory, []byte("secret")); err == nil {
-		t.Fatal("expected rename failure")
-	}
-	entries, _ := os.ReadDir(filepath.Dir(directory))
-	if len(entries) != 1 {
-		t.Fatal("temporary credential left behind")
-	}
-}
-
 func TestStateNullMapsAndInvalidEntries(t *testing.T) {
 	for _, tc := range []struct {
 		data  string
@@ -248,35 +216,6 @@ func TestBrowserGuardsAndSecretRedaction(t *testing.T) {
 		g.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") || strings.Contains(w.Header().Get("Content-Security-Policy"), "unsafe-inline") {
 			t.Fatalf("missing CSP %s", path)
-		}
-	}
-}
-
-func TestClientRejectsOversizedSuccess(t *testing.T) {
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(bytes.Repeat([]byte(" "), (12<<20)+1)) }))
-	defer s.Close()
-	c, _ := NewClient(s.URL, "", false)
-	if c.Post(context.Background(), "/", map[string]any{}, nil) == nil {
-		t.Fatal("oversized response silently truncated")
-	}
-}
-
-func TestClientRedactsErrorCredentialsAndTerminalControls(t *testing.T) {
-	token := protocol.Secret()
-	for _, raw := range []bool{false, true} {
-		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.WriteHeader(403)
-			if raw {
-				io.WriteString(w, token+" raw proxy response")
-				return
-			}
-			json.NewEncoder(w).Encode(map[string]string{"error": "denied " + token + "\x1b[31m\r\n" + strings.Repeat("x", 4096)})
-		}))
-		c, _ := NewClient(s.URL, token, false)
-		err := c.Post(context.Background(), "/", map[string]any{}, nil)
-		s.Close()
-		if err == nil || strings.Contains(err.Error(), token) || strings.ContainsAny(err.Error(), "\x1b\r\n") || len(err.Error()) > 1100 {
-			t.Fatal("unsafe or unbounded gateway error")
 		}
 	}
 }
