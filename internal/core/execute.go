@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"relaydesk/internal/protocol"
 	"runtime"
 	"strings"
 	"sync"
@@ -91,7 +92,7 @@ func powershellOpenURL(u string) string {
 	return "$ErrorActionPreference='Stop'; Start-Process -FilePath ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + base64.StdEncoding.EncodeToString([]byte(u)) + "')))"
 }
 
-func Execute(ctx context.Context, c Command) (any, error) {
+func Execute(ctx context.Context, c protocol.Command) (any, error) {
 	a := c.Args
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

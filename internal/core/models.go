@@ -1,6 +1,9 @@
 package core
 
-import "time"
+import (
+	"relaydesk/internal/protocol"
+	"time"
+)
 
 type Device struct {
 	LocalEpoch   string    `json:"local_epoch,omitempty"`
@@ -31,27 +34,11 @@ type State struct {
 	Agents  map[string]*Agent
 	Pairs   map[string]Pair
 }
-type Command struct {
-	DeviceID   string         `json:"device_id,omitempty"`
-	LeaseID    string         `json:"lease_id,omitempty"`
-	LocalEpoch string         `json:"local_epoch,omitempty"`
-	DeviceName string         `json:"device_name,omitempty"`
-	AgentID    string         `json:"agent_id,omitempty"`
-	AgentName  string         `json:"agent_name,omitempty"`
-	ID         string         `json:"id"`
-	Action     string         `json:"action"`
-	Args       map[string]any `json:"args"`
-	Deadline   time.Time      `json:"deadline"`
-}
-type Result struct {
-	Data  any    `json:"data,omitempty"`
-	Error string `json:"error,omitempty"`
-}
 type job struct {
-	Command
+	protocol.Command
 	owner     string
 	device    string
-	done      chan Result
+	done      chan protocol.Result
 	delivered bool
 }
 type lease struct {

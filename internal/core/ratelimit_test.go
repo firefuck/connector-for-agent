@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"relaydesk/internal/protocol"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +12,7 @@ import (
 
 func TestFailedAuthenticationIsRateLimited(t *testing.T) {
 	g, admin, _ := fixture(t)
-	wrong, _ := NewClient(admin.URL, Secret(), false)
+	wrong, _ := NewClient(admin.URL, protocol.Secret(), false)
 	status := func(c *Client, path string) int {
 		var he *HTTPStatusError
 		if e := c.Post(context.Background(), path, map[string]any{"code": "wrong"}, nil); errors.As(e, &he) {
@@ -66,7 +67,7 @@ func TestAuthLimiterIsPerClientAndBounded(t *testing.T) {
 		t.Fatal("single failure blocked a client")
 	}
 	for i := 0; i < 2*maxTrackedClients; i++ {
-		l.fail(Secret(), now)
+		l.fail(protocol.Secret(), now)
 	}
 	if len(l.clients) > maxTrackedClients {
 		t.Fatalf("limiter tracked %d addresses", len(l.clients))

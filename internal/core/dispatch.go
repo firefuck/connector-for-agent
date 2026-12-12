@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"relaydesk/internal/protocol"
 	"time"
 )
 
@@ -70,11 +71,11 @@ func (g *Gateway) CallContext(ctx context.Context, key, name string, args map[st
 			return nil, errors.New("device offline")
 		}
 		if d.Persistent {
-			g.leases[id] = lease{ID: Secret()[:24], Owner: owner, Until: now.Add(persistentLeaseDuration)}
+			g.leases[id] = lease{ID: protocol.Secret()[:24], Owner: owner, Until: now.Add(persistentLeaseDuration)}
 			g.mu.Unlock()
 			return map[string]any{"persistent": true, "lease": "held until session_release or local Pause/Stop"}, nil
 		}
-		g.leases[id] = lease{ID: Secret()[:24], Owner: owner, Until: now.Add(defaultLeaseDuration)}
+		g.leases[id] = lease{ID: protocol.Secret()[:24], Owner: owner, Until: now.Add(defaultLeaseDuration)}
 		g.mu.Unlock()
 		return map[string]any{"lease_seconds": int(defaultLeaseDuration / time.Second)}, nil
 	}
@@ -115,7 +116,7 @@ func (g *Gateway) CallContext(ctx context.Context, key, name string, args map[st
 		g.mu.Unlock()
 		return nil, errors.New("timeout_seconds must be 1..300")
 	}
-	j := &job{Command: Command{DeviceID: id, LeaseID: l.ID, ID: Secret()[:24], Action: name, Args: args, Deadline: now.Add(time.Duration(seconds) * time.Second), LocalEpoch: d.LocalEpoch, DeviceName: d.Name, AgentID: a.ID, AgentName: a.Name}, owner: owner, device: id, done: make(chan Result, 1)}
+	j := &job{Command: protocol.Command{DeviceID: id, LeaseID: l.ID, ID: protocol.Secret()[:24], Action: name, Args: args, Deadline: now.Add(time.Duration(seconds) * time.Second), LocalEpoch: d.LocalEpoch, DeviceName: d.Name, AgentID: a.ID, AgentName: a.Name}, owner: owner, device: id, done: make(chan protocol.Result, 1)}
 	g.jobs[j.ID] = j
 	// Each action renews the lease. It must outlive the action, and it must
 	// never end earlier than the lease the agent already held.
@@ -131,7 +132,7 @@ func (g *Gateway) CallContext(ctx context.Context, key, name string, args map[st
 	g.mu.Unlock()
 	timer := time.NewTimer(time.Until(j.Deadline))
 	defer timer.Stop()
-	var result Result
+	var result protocol.Result
 	select {
 	case result = <-j.done:
 	case <-ctx.Done():

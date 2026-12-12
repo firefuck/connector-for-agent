@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"relaydesk/internal/protocol"
 	"runtime"
 	"strings"
 )
@@ -123,7 +124,7 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 			return true
 		})
 		o.Status = helper.Status
-		o.Execute = FrameExecutor(session, func(work context.Context, cmd Command) (any, error) {
+		o.Execute = FrameExecutor(session, func(work context.Context, cmd protocol.Command) (any, error) {
 			if isWayland() && strings.HasPrefix(cmd.Action, "desktop_") {
 				args := make(map[string]any, len(cmd.Args))
 				for k, v := range cmd.Args {
@@ -151,8 +152,8 @@ func runLocalConnector(ctx context.Context, c *Client, config string, headless, 
 
 // localExecutor reports which local control the user holds so agents know a
 // person can Pause or Stop them at any time.
-func localExecutor(control string, capabilities func() []string) func(context.Context, Command) (any, error) {
-	return func(work context.Context, cmd Command) (any, error) {
+func localExecutor(control string, capabilities func() []string) func(context.Context, protocol.Command) (any, error) {
+	return func(work context.Context, cmd protocol.Command) (any, error) {
 		data, err := Execute(work, cmd)
 		if cmd.Action == "system_info" && err == nil {
 			if info, ok := data.(map[string]any); ok {

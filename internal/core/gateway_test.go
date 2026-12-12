@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"relaydesk/internal/protocol"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ import (
 
 func fixture(t *testing.T) (*Gateway, *Client, string) {
 	t.Helper()
-	admin := Secret()
+	admin := protocol.Secret()
 	g, e := NewGateway(filepath.Join(t.TempDir(), "state.json"), admin)
 	if e != nil {
 		t.Fatal(e)
@@ -48,7 +49,7 @@ func agentToken(t *testing.T, c *Client, ds []string) string {
 }
 func TestAuthPairingPersistenceAndACL(t *testing.T) {
 	g, admin, root := fixture(t)
-	bad, _ := NewClient(admin.URL, Secret(), false)
+	bad, _ := NewClient(admin.URL, protocol.Secret(), false)
 	if e := bad.Post(context.Background(), "/admin/list", map[string]any{}, nil); e == nil {
 		t.Fatal("unauthorized admin")
 	}
@@ -185,7 +186,7 @@ func TestTimeoutKillsProcess(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	Execute(ctx, Command{Action: "system_exec", Args: map[string]any{"command": "sleep 30"}})
+	Execute(ctx, protocol.Command{Action: "system_exec", Args: map[string]any{"command": "sleep 30"}})
 	if time.Since(start) > 3*time.Second {
 		t.Fatal("subprocess failed to stop")
 	}
@@ -226,7 +227,7 @@ func TestActionRenewsLeaseWithoutShorteningIt(t *testing.T) {
 	g.mu.Lock()
 	during := g.leases[id]
 	g.mu.Unlock()
-	post(t, device, "/result", map[string]any{"id": command["id"], "result": Result{Data: "ok"}})
+	post(t, device, "/result", map[string]any{"id": command["id"], "result": protocol.Result{Data: "ok"}})
 	if e := <-done; e != nil {
 		t.Fatal(e)
 	}

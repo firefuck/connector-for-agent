@@ -1,5 +1,7 @@
 package core
 
+import "relaydesk/internal/protocol"
+
 // Close stops dispatch, cancels pending work, and closes the audit log. A
 // connector discovers cancellation on its next /check; completed effects cannot
 // be undone. Call before shutting down the HTTP server.
@@ -24,7 +26,7 @@ func (g *Gateway) cancelSessionsLocked(owner, device, reason string) {
 	for id, j := range g.jobs {
 		if (owner == "" || j.owner == owner) && (device == "" || j.device == device) {
 			select {
-			case j.done <- Result{Error: reason}:
+			case j.done <- protocol.Result{Error: reason}:
 			default:
 			}
 			delete(g.jobs, id)

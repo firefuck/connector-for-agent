@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"relaydesk/internal/protocol"
 	"runtime"
 	"strings"
 	"sync"
@@ -20,13 +21,13 @@ type ConnectorStatus struct {
 type ConnectorOptions struct {
 	Session      *LocalSession
 	Status       func(ConnectorStatus)
-	Execute      func(context.Context, Command) (any, error)
+	Execute      func(context.Context, protocol.Command) (any, error)
 	Capabilities func() []string
 	// Settings are the operator's persistent-session and root choices; they
 	// may change while running. Nil means both off.
 	Settings *LocalSettings
 	// Activity observes each finished action (never its arguments' output).
-	Activity func(Command, error)
+	Activity func(protocol.Command, error)
 }
 
 // LocalSettings are chosen by the PC operator and read on every poll/action.
@@ -66,7 +67,7 @@ func RunConnectorWithOptions(ctx context.Context, c *Client, o ConnectorOptions)
 		o.Capabilities = Capabilities
 	}
 	execute, capabilities := o.Execute, o.Capabilities
-	o.Execute = func(work context.Context, cmd Command) (any, error) {
+	o.Execute = func(work context.Context, cmd protocol.Command) (any, error) {
 		if cmd.Action == "system_exec_root" {
 			return executeRoot(work, o.Settings.Get().Root, cmd)
 		}
@@ -120,7 +121,7 @@ func RunConnectorWithOptions(ctx context.Context, c *Client, o ConnectorOptions)
 		}
 		pctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		var poll struct {
-			Command
+			protocol.Command
 			DeviceID string `json:"device_id"`
 		}
 		e := c.Post(pctx, "/poll", body(), &poll)
@@ -211,9 +212,9 @@ func RunConnectorWithOptions(ctx context.Context, c *Client, o ConnectorOptions)
 		dc()
 		<-checked
 		o.Session.End()
-		result := Result{Data: data}
+		result := protocol.Result{Data: data}
 		if err != nil {
-			result = Result{Error: err.Error()}
+			result = protocol.Result{Error: err.Error()}
 		}
 		send, sc := context.WithTimeout(ctx, 5*time.Second)
 		request := body()

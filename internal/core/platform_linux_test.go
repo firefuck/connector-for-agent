@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"relaydesk/internal/protocol"
 	"strings"
 	"testing"
 	"time"
@@ -120,7 +121,7 @@ func TestLinuxX11BlackBox(t *testing.T) {
 	call := func(action string, args map[string]any) any {
 		t.Helper()
 		start := time.Now()
-		data, err := Execute(ctx, Command{Action: action, Args: args})
+		data, err := Execute(ctx, protocol.Command{Action: action, Args: args})
 		t.Logf("%s completed in %v", action, time.Since(start))
 		if err != nil {
 			t.Fatalf("%s: %v", action, err)
@@ -151,7 +152,7 @@ func TestLinuxX11BlackBox(t *testing.T) {
 	call("desktop_key", map[string]any{"key": "escape"})
 	call("desktop_key", map[string]any{"key": "f5"})
 	wait(func(s widgetState) bool { return s.FunctionKeys == 1 })
-	if _, err := Execute(ctx, Command{Action: "desktop_key", Args: map[string]any{"key": "nosuchkeyname"}}); err == nil {
+	if _, err := Execute(ctx, protocol.Command{Action: "desktop_key", Args: map[string]any{"key": "nosuchkeyname"}}); err == nil {
 		t.Fatal("unknown key reported as pressed")
 	}
 	call("desktop_scroll", map[string]any{"steps": float64(-2)})

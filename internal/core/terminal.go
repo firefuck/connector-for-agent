@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"relaydesk/internal/protocol"
 	"strconv"
 	"strings"
 	"sync"
@@ -114,7 +115,7 @@ func (m *terminalMenu) Status(v ConnectorStatus) {
 }
 
 // Activity keeps the tool name and outcome only, never arguments or output.
-func (m *terminalMenu) Activity(c Command, err error) {
+func (m *terminalMenu) Activity(c protocol.Command, err error) {
 	entry := terminalAction{at: time.Now(), agent: c.AgentName, tool: c.Action}
 	if entry.agent == "" {
 		entry.agent = c.AgentID

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"relaydesk"
+	"relaydesk/internal/protocol"
 	"strings"
 )
 
@@ -40,9 +41,9 @@ func (g *Gateway) respondLocked(w http.ResponseWriter, fn func() (int, any)) {
 	reply(w, status, json.RawMessage(body))
 }
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	limit := int64(maxControlBodyBytes)
+	limit := int64(protocol.MaxControlBodyBytes)
 	if r.URL.Path == "/result" {
-		limit = maxMessageBytes
+		limit = protocol.MaxMessageBytes
 	} else if r.URL.Path == "/pair" {
 		limit = maxPairBodyBytes
 	}

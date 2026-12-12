@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"relaydesk/internal/protocol"
 	"testing"
 	"time"
 )
@@ -63,7 +64,7 @@ func TestSessionCancellationIsolation(t *testing.T) {
 			case <-time.After(3 * time.Second):
 				t.Fatal("call was not cancelled")
 			}
-			if err := devices[0].Post(ctx, "/result", map[string]any{"id": jobs[0], "result": Result{Data: "late"}}, nil); err == nil {
+			if err := devices[0].Post(ctx, "/result", map[string]any{"id": jobs[0], "result": protocol.Result{Data: "late"}}, nil); err == nil {
 				t.Fatal("cancelled result accepted")
 			}
 			if operation != "revoke-device" && post(t, devices[0], "/poll", map[string]any{})["idle"] != true {
@@ -79,7 +80,7 @@ func TestSessionCancellationIsolation(t *testing.T) {
 			if firstLease || secondLease.Owner != agents[1] {
 				t.Fatal("wrong leases cancelled")
 			}
-			post(t, devices[1], "/result", map[string]any{"id": jobs[1], "result": Result{Data: "completed"}})
+			post(t, devices[1], "/result", map[string]any{"id": jobs[1], "result": protocol.Result{Data: "completed"}})
 			select {
 			case err := <-done[1]:
 				if err != nil {

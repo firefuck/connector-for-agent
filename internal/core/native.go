@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"relaydesk/internal/protocol"
 	"sync"
 	"time"
 )
@@ -26,7 +27,7 @@ type NativeHelper struct {
 	done    chan struct{}
 	ready   chan struct{}
 	mu      sync.Mutex
-	pending map[string]chan Result
+	pending map[string]chan protocol.Result
 	action  func(string)
 }
 
@@ -51,7 +52,7 @@ func StartNativeHelper(ctx context.Context, action func(string)) (*NativeHelper,
 		output.Close()
 		return nil, err
 	}
-	h := &NativeHelper{cmd: cmd, input: input, queue: make(chan any, 16), done: make(chan struct{}), ready: make(chan struct{}), pending: map[string]chan Result{}, action: action}
+	h := &NativeHelper{cmd: cmd, input: input, queue: make(chan any, 16), done: make(chan struct{}), ready: make(chan struct{}), pending: map[string]chan protocol.Result{}, action: action}
 	go func() {
 		enc := json.NewEncoder(input)
 		for {
@@ -71,7 +72,7 @@ func StartNativeHelper(ctx context.Context, action func(string)) (*NativeHelper,
 		defer close(h.done)
 		defer action("lost") // Losing the visible local control must fail closed.
 		scanner := bufio.NewScanner(output)
-		scanner.Buffer(make([]byte, 65536), maxMessageBytes)
+		scanner.Buffer(make([]byte, 65536), protocol.MaxMessageBytes)
 		var once sync.Once
 		for scanner.Scan() {
 			var m struct {
@@ -93,7 +94,7 @@ func StartNativeHelper(ctx context.Context, action func(string)) (*NativeHelper,
 				h.mu.Unlock()
 				if ch != nil {
 					select {
-					case ch <- Result{Data: m.Data, Error: m.Error}:
+					case ch <- protocol.Result{Data: m.Data, Error: m.Error}:
 					default:
 					}
 				}
@@ -153,9 +154,9 @@ func (h *NativeHelper) SendWait(ctx context.Context, v any) bool {
 	}
 }
 func (h *NativeHelper) Status(s ConnectorStatus) { h.Send(map[string]any{"op": "status", "status": s}) }
-func (h *NativeHelper) Execute(ctx context.Context, c Command) (any, error) {
-	id := Secret()[:24]
-	ch := make(chan Result, 1)
+func (h *NativeHelper) Execute(ctx context.Context, c protocol.Command) (any, error) {
+	id := protocol.Secret()[:24]
+	ch := make(chan protocol.Result, 1)
 	h.mu.Lock()
 	h.pending[id] = ch
 	h.mu.Unlock()

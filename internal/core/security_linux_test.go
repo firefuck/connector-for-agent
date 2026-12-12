@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"relaydesk/internal/protocol"
 	"syscall"
 	"testing"
 	"time"
@@ -17,7 +18,7 @@ func TestFileToolsRejectPipesWithoutHanging(t *testing.T) {
 	for _, action := range []string{"files_read", "files_write", "files_list"} {
 		done := make(chan error, 1)
 		go func() {
-			_, err := Execute(context.Background(), Command{Action: action, Args: map[string]any{"path": pipe, "overwrite": true, "base64": "eA=="}})
+			_, err := Execute(context.Background(), protocol.Command{Action: action, Args: map[string]any{"path": pipe, "overwrite": true, "base64": "eA=="}})
 			done <- err
 		}()
 		select {
@@ -40,7 +41,7 @@ func TestCredentialAndStateWritesDoNotFollowSymlinks(t *testing.T) {
 	if err := SaveConfig(config, Config{Token: "synthetic-secret"}); err != nil {
 		t.Fatal(err)
 	}
-	g, err := NewGateway(filepath.Join(dir, "state.json"), Secret())
+	g, err := NewGateway(filepath.Join(dir, "state.json"), protocol.Secret())
 	if err != nil {
 		t.Fatal(err)
 	}
