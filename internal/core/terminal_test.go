@@ -320,3 +320,82 @@ func TestHelperControlMessagesSurviveStatusBurst(t *testing.T) {
 		t.Fatal("send succeeded to a stopped helper")
 	}
 }
+
+func TestRootOffCancelsRunningWork(t *testing.T) {
+	session := NewLocalSession(false)
+	settings := NewLocalSettings(LocalOptions{Root: true})
+	out := &syncBuffer{}
+	m := newTerminalMenu(out, session, settings, "sudo", func() (string, error) { return "sudo", nil }, func(LocalOptions) error { return nil })
+	begin := func() context.Context {
+		t.Helper()
+		epoch, _, _ := session.Snapshot()
+		work, _, ok := session.Begin(context.Background(), epoch)
+		if !ok {
+			t.Fatal("could not begin work")
+		}
+		return work
+	}
+
+	work := begin()
+	m.command("root", "off", session.Change)
+	if work.Err() == nil {
+		t.Fatal("root off left a running root command alive")
+	}
+	if settings.Get().Root {
+		t.Fatal("root still on after root off")
+	}
+	if !strings.Contains(out.String(), "cancelled") {
+		t.Fatal("root off did not report the cancellation:", out.String())
+	}
+	session.End()
+
+	work = begin()
+	m.command("root", "on", session.Change)
+	if !settings.Get().Root {
+		t.Fatal("root on was not applied:", out.String())
+	}
+	if work.Err() != nil {
+		t.Fatal("root on cancelled running work")
+	}
+}
+
+// A Pause from `relaydesk control` is applied before Notify sees it. If the
+// operator resumes with an auto-pause in between, Notify must not drop that
+// new timer, or the connector would run without its promised auto-pause.
+func TestTerminalNotifyKeepsAutoPauseSetAfterExternalPause(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	out := &syncBuffer{}
+	session := NewLocalSession(true)
+	m := newTerminalMenu(out, session, NewLocalSettings(LocalOptions{}), "", nil, nil)
+	hasTimer := func() bool { m.mu.Lock(); defer m.mu.Unlock(); return m.autoPause != nil }
+	ch := make(chan string, 1)
+
+	// Normal case: an external pause while running clears the timer.
+	m.command("r", "30m", session.Change)
+	session.Change("pause")
+	ch <- "pause"
+	go m.Notify(ctx, ch)
+	eventually(t, "first notice", func() bool { return strings.Count(out.String(), "Local control command") == 1 }, out.String)
+	if hasTimer() {
+		t.Fatal("external pause left the auto-pause timer running")
+	}
+
+	// Race: the operator resumes before Notify handles the pause.
+	cancel()
+	ctx, cancel = context.WithCancel(context.Background())
+	defer cancel()
+	late := make(chan string, 1)
+	session.Change("pause")
+	late <- "pause"
+	m.command("r", "30m", session.Change)
+	go m.Notify(ctx, late)
+	eventually(t, "second notice", func() bool { return strings.Count(out.String(), "Local control command") == 2 }, out.String)
+	if _, paused, _ := session.Snapshot(); paused {
+		t.Fatal("session not running after resume")
+	}
+	if !hasTimer() {
+		t.Fatal("Notify dropped the auto-pause set by a later resume")
+	}
+	m.command("p", "", session.Change) // stop the 30m timer
+}
