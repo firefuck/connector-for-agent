@@ -19,7 +19,14 @@ import (
 // Physical input is read from evdev. Agent input never passes through it:
 // xdotool injects through XTEST and the GNOME portal through Mutter's own
 // virtual devices, so any evdev press or real pointer motion is a person.
-var inputDir = "/dev/input"
+// RELAYDESK_INPUT_DIR points integration tests at FIFOs standing in for
+// devices; sudo drops it, so the root watcher always reads /dev/input.
+var inputDir = func() string {
+	if dir := os.Getenv("RELAYDESK_INPUT_DIR"); dir != "" {
+		return dir
+	}
+	return "/dev/input"
+}()
 
 const (
 	evKey = 1

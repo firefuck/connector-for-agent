@@ -210,6 +210,18 @@ deteksi gerak berjalan di Linux; build/vet Windows amd64/386/arm64 bersih.
 **Belum dijalankan di Windows asli** (hook, flag injected, RDP, console).
 README bagian menu terminal ditulis ulang sebagai panduan operator.
 
+## Uji ujung ke ujung mode CLI (2026-12-22)
+
+`integration/test_terminal_computer_use.py` menjalankan binary dist dengan
+`connector --terminal` di pty, gateway lokal dan Xvfb dengan window Tk asli:
+agent ditolak sebelum `r`; screenshot PNG 900x650 dengan frame_id; klik, ketik
+Unicode dan Ctrl+L diterima window Tk; input tanpa screenshot baru ditolak; aksi
+agent tidak memicu takeover; satu tombol fisik tiruan (FIFO lewat
+`RELAYDESK_INPUT_DIR`, hanya untuk tes, dibuang oleh sudo) mem-Pause dan
+menolak agent sampai `r`; setelah `r` agent bisa acquire dan screenshot lagi.
+Lulus 4x berturut-turut di sini, juga tes X11 hostexec dan semua tes Go.
+**Belum diuji:** keyboard/mouse asli, GNOME Wayland asli, Windows asli.
+
 ## Installer 1 baris (2026-12-11)
 
 `packaging/install.sh` (Linux) dan `packaging/install.ps1` (Windows) mengunduh

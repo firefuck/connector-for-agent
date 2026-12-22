@@ -477,6 +477,8 @@ Perlu diingat: mengetik di menu terminal **di PC yang sama** saat agent bekerja 
 | Linux (X11 dan Wayland) | Akses baca `/dev/input`: tambahkan user ke grup `input` (`sudo usermod -aG input $USER`, lalu logout/login), **atau** sudo tanpa password (`sudo relaydesk sudoers --op enable`). Lewat sudo, proses root kecil hanya mengabarkan "ada input", tanpa tombol apa yang ditekan. | `relaydesk doctor` → baris `takeover`; di menu ketik `s` → `Takeover: on (...)` |
 | Windows | Tidak ada. Connector memakai hook keyboard/mouse Windows, sama seperti window kontrol. | Di menu ketik `s` → `Takeover: on (low-level keyboard/mouse hooks)` |
 
+Cara cepat memastikan semuanya jalan di PC: jalankan menu, ketik `s` (harus `Takeover: on`), ketik `r`, minta agent mengambil screenshot dan klik sesuatu (agent tetap jalan), lalu sentuh mouse atau keyboard (terminal harus menulis `paused (takeover)` dan agent ditolak sampai `r` lagi).
+
 Kalau `s` menampilkan `Takeover: unavailable (...)`, alasannya tertulis di dalam kurung. Agent tetap bisa dijeda manual dengan `p`.
 
 #### GNOME Wayland
@@ -718,6 +720,9 @@ RELAYDESK_X11_TEST=1 go test -race ./internal/hostexec -run '^TestLinux' -count=
 
 # GTK lokal + Pause shell + Stop offline (Xvfb), bukan GNOME asli.
 python3 integration/test_local_controls.py
+# Menu terminal (CLI) ujung ke ujung di Xvfb: screenshot, klik/ketik/shortcut ke
+# window Tk asli, frame guard, takeover dari tombol fisik tiruan (FIFO evdev).
+python3 integration/test_terminal_computer_use.py
 # Protokol portal tiruan di bus privat; GStreamer dengan sumber uji.
 dbus-run-session -- /usr/bin/python3 integration/test_portal_requests.py
 /usr/bin/python3 integration/test_portal_backend.py
