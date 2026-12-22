@@ -31,6 +31,9 @@ func TestWizardChoosesAndRemembersLocalSettings(t *testing.T) {
 	if c, _ = wizardRun("\n\n", client.Config{}, wayland); c.Control != "window" || c.Root {
 		t.Fatalf("Wayland or missing root support: %+v", c)
 	}
+	if c, _ = wizardRun("2\n\nno\n", client.Config{}, wayland); c.Control != "terminal" || !c.RememberConsent {
+		t.Fatalf("Wayland terminal menu: %+v", c)
+	}
 }
 
 func TestWizardRootNeedsWorkingSudo(t *testing.T) {

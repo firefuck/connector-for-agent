@@ -49,6 +49,22 @@ if '--probe' in sys.argv:
     probe()
     sys.exit(0)
 
+# Remembered portal approval, private to this user (RELAYDESK_PORTAL_TOKEN is
+# set by the connector next to its config). Never sent to the gateway.
+TOKEN_FILE = os.environ.get('RELAYDESK_PORTAL_TOKEN', '')
+
+def load_token():
+    try:
+        with open(TOKEN_FILE) as f: return f.read(512).strip()
+    except OSError: return ''
+
+def save_token(token):
+    if not TOKEN_FILE: return
+    tmp = TOKEN_FILE + '.tmp'
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as f: f.write(token)
+    os.replace(tmp, TOKEN_FILE)
+
 class Portal:
     def __init__(self, lost):
         gi.require_version('Gst', '1.0')
@@ -119,7 +135,7 @@ class Portal:
     # calls close(). One Portal per helper process, so a class attribute.
     executing = threading.RLock()
 
-    def start(self, wanted=None):
+    def start(self, wanted=None, remember=False):
         with self.executing:
             self.close()
             if wanted is not None: self.wanted = wanted
@@ -134,11 +150,20 @@ class Portal:
             GLib.idle_add(self.lost, 'Sharing permission ended. Resume to request new consent.')
         self.closed_subscription = self.bus.signal_subscribe(DEST, 'org.freedesktop.portal.Session', 'Closed',
             self.session, None, Gio.DBusSignalFlags.NONE, closed, None)
-        self.request(RD, 'SelectDevices', '(oa{sv})', [self.session, {'types': GLib.Variant('u', 3)}])
+        devices = {'types': GLib.Variant('u', 3)}
+        # RemoteDesktop v2: persist_mode 2 keeps the approval until revoked
+        # in GNOME Settings; the token alone cannot start sharing.
+        persist = remember and self.version() >= 2
+        if persist:
+            devices['persist_mode'] = GLib.Variant('u', 2)
+            token = load_token()
+            if token: devices['restore_token'] = GLib.Variant('s', token)
+        self.request(RD, 'SelectDevices', '(oa{sv})', [self.session, devices])
         self.request(SC, 'SelectSources', '(oa{sv})', [self.session, {
             'types': GLib.Variant('u', 1), 'multiple': GLib.Variant('b', False), 'cursor_mode': GLib.Variant('u', 2)}])
         result = self.request(RD, 'Start', '(osa{sv})', [self.session, '', {}])
         if result.get('devices', 0) & 3 != 3: raise RuntimeError('Both keyboard and pointer permission are required')
+        if persist and result.get('restore_token'): save_token(result['restore_token'])
         streams = result.get('streams', [])
         if len(streams) != 1: raise RuntimeError('Select exactly one monitor')
         self.stream, props = streams[0]
@@ -155,6 +180,13 @@ class Portal:
         if self.pipeline.set_state(self.Gst.State.PLAYING) == self.Gst.StateChangeReturn.FAILURE:
             raise RuntimeError('PipeWire capture could not start')
         self.frame_id = None
+
+    def version(self):
+        try:
+            v = self.bus.call_sync(DEST, PATH, 'org.freedesktop.DBus.Properties', 'Get',
+                GLib.Variant('(ss)', (RD, 'version')), None, Gio.DBusCallFlags.NONE, 2000, None)
+            return int(v.unpack()[0])
+        except Exception: return 0
 
     def close(self):
         self.cancel.set()
@@ -274,16 +306,124 @@ class Portal:
         else: raise RuntimeError('Unsupported portal operation')
         return {'status':'sent','verification':'Take a new screenshot to verify the result'}
 
-class Window:
+class Controller:
+    """Pause/Resume state, job queue and portal; the UI is a subclass."""
+    remote_resume=False  # only the terminal helper takes Resume from Go
     def __init__(self):
         self.paused=True
         self.busy=False
         self.portal=None
+        self.remember=False
         self.cancelled=threading.Event()
         self.requests=queue.Queue(maxsize=4)
         self.pending={}
         self.pending_lock=threading.Lock()
         self.generation=0
+
+    def begin(self):
+        threading.Thread(target=self.reader,daemon=True).start()
+        threading.Thread(target=self.worker,daemon=True).start()
+        emit(event='ready',backend='portal' if WAYLAND else 'x11',takeover=False)
+
+    def pause(self,*args):
+        self.halt(); emit(event='pause')
+        return False
+
+    def halt(self,*args):
+        self.generation+=1
+        self.paused=True; self.cancelled.set()
+        with self.pending_lock:
+            for cancelled in self.pending.values(): cancelled.set()
+        if self.portal: self.portal.cancel.set()
+        self.show('Dijeda lokal. Job lama tidak akan dilanjutkan.')
+        return False
+
+    def lost(self,message):
+        self.pause(); self.show(message); return False
+
+    def resume(self,*args):
+        if self.busy: return False
+        if not self.paused: return False
+        self.busy=True
+        generation=self.generation
+        self.show('Meminta izin berbagi monitor…' if WAYLAND else 'Melanjutkan…')
+        def start():
+            try:
+                if WAYLAND:
+                    if self.portal is None: self.portal=Portal(self.lost)
+                    self.portal.start(lambda: self.generation==generation, self.remember)
+                GLib.idle_add(self.resumed,generation)
+            except Exception as e:
+                if self.portal: self.portal.close()
+                GLib.idle_add(self.failed,generation,str(e))
+        threading.Thread(target=start,daemon=True).start()
+        return False
+
+    def resumed(self,generation):
+        self.busy=False
+        if generation!=self.generation:
+            if self.portal: self.portal.close()
+            return False
+        self.paused=False
+        self.show('Siap. Agent perlu mengambil lease baru.')
+        emit(event='resume'); return False
+
+    def failed(self,generation,message):
+        self.busy=False
+        if generation!=self.generation: return False
+        self.paused=True
+        self.show('Belum siap: '+message[:300]); emit(event='pause'); return False
+
+    def stop(self,*args):
+        self.halt(); emit(event='stop')
+        self.quit(); return True
+
+    def handle(self,data):
+        op=data.get('op')
+        if op=='status': GLib.idle_add(self.status,data['status'])
+        elif op=='cancel':
+            with self.pending_lock:
+                cancelled=self.pending.get(data.get('id'))
+                if cancelled: cancelled.set()
+        # The terminal already paused itself; an echo would cancel a newer
+        # pending Resume, so the headless helper pauses quietly.
+        elif op=='pause': GLib.idle_add(self.halt if self.remote_resume else self.pause)
+        elif op=='stop': GLib.idle_add(self.stop)
+        elif op=='resume' and self.remote_resume:
+            self.remember=bool(data.get('remember'))
+            GLib.idle_add(self.resume)
+        elif op=='execute':
+            cancelled=threading.Event()
+            with self.pending_lock:
+                self.pending[data['id']]=cancelled
+            data['_cancelled']=cancelled
+            try: self.requests.put_nowait(data)
+            except queue.Full:
+                with self.pending_lock: self.pending.pop(data['id'],None)
+                emit(id=data['id'],error='Desktop helper busy')
+
+    def reader(self):
+        try:
+            while True:
+                line=sys.stdin.buffer.readline(12*1024*1024+1)
+                if not line or len(line)>12*1024*1024: break
+                self.handle(json.loads(line))
+        finally: GLib.idle_add(self.stop)
+
+    def worker(self):
+        while True:
+            data=self.requests.get()
+            try:
+                if self.paused or not self.portal: raise RuntimeError('needs_consent: resume locally first')
+                result=self.portal.execute(data['action'],data.get('args',{}),data['_cancelled'])
+                emit(id=data['id'],data=result)
+            except Exception as e: emit(id=data['id'],error=str(e)[:500])
+            finally:
+                with self.pending_lock: self.pending.pop(data['id'],None)
+
+class Window(Controller):
+    def __init__(self):
+        super().__init__()
         self.window=Gtk.Window(title='RelayDesk — kontrol lokal')
         self.window.set_default_size(420,260)
         self.window.set_border_width(20)
@@ -302,61 +442,15 @@ class Window:
             button=Gtk.Button(label=label); button.connect('clicked',callback); buttons.pack_start(button,True,True,0)
         self.window.connect('key-press-event',self.key)
         self.window.show_all()
-        threading.Thread(target=self.reader,daemon=True).start()
-        threading.Thread(target=self.worker,daemon=True).start()
-        emit(event='ready',backend='portal' if WAYLAND else 'x11',takeover=False)
+        self.begin()
+
+    def show(self,text): self.label.set_text(text)
+    def quit(self): Gtk.main_quit()
 
     def key(self,window,event):
         if event.state & Gdk.ModifierType.CONTROL_MASK and event.state & Gdk.ModifierType.MOD1_MASK and (Gdk.keyval_name(event.keyval) or '').lower()=='p':
             self.pause(); return True
         return False
-
-    def pause(self,*args):
-        self.generation+=1
-        self.paused=True; self.cancelled.set()
-        with self.pending_lock:
-            for cancelled in self.pending.values(): cancelled.set()
-        if self.portal: self.portal.cancel.set()
-        self.label.set_text('Dijeda lokal. Job lama tidak akan dilanjutkan.')
-        emit(event='pause')
-        return False
-
-    def lost(self,message):
-        self.pause(); self.label.set_text(message); return False
-
-    def resume(self,*args):
-        if self.busy: return
-        if not self.paused: return
-        self.busy=True
-        generation=self.generation
-        self.label.set_text('Meminta izin berbagi monitor…' if WAYLAND else 'Melanjutkan…')
-        def start():
-            try:
-                if WAYLAND:
-                    if self.portal is None: self.portal=Portal(self.lost)
-                    self.portal.start(lambda: self.generation==generation)
-                GLib.idle_add(self.resumed,generation)
-            except Exception as e:
-                if self.portal: self.portal.close()
-                GLib.idle_add(self.failed,str(e))
-        threading.Thread(target=start,daemon=True).start()
-
-    def resumed(self,generation):
-        self.busy=False
-        if generation!=self.generation:
-            if self.portal: self.portal.close()
-            return False
-        self.paused=False
-        self.label.set_text('Siap. Agent perlu mengambil lease baru.')
-        emit(event='resume'); return False
-
-    def failed(self,message):
-        self.busy=False; self.paused=True
-        self.label.set_text('Belum siap: '+message[:300]); emit(event='pause'); return False
-
-    def stop(self,*args):
-        self.pause(); emit(event='stop')
-        Gtk.main_quit(); return True
 
     def status(self,data):
         # Plain labels, never markup; display only identities and activity class.
@@ -364,43 +458,27 @@ class Window:
         if not self.paused: self.label.set_text('Status: '+data.get('state','unknown'))
         return False
 
-    def reader(self):
-        try:
-            while True:
-                line=sys.stdin.buffer.readline(12*1024*1024+1)
-                if not line or len(line)>12*1024*1024: break
-                data=json.loads(line)
-                if data.get('op')=='status': GLib.idle_add(self.status,data['status'])
-                elif data.get('op')=='cancel':
-                    with self.pending_lock:
-                        cancelled=self.pending.get(data.get('id'))
-                        if cancelled: cancelled.set()
-                elif data.get('op')=='pause': GLib.idle_add(self.pause)
-                elif data.get('op')=='stop': GLib.idle_add(self.stop)
-                elif data.get('op')=='execute':
-                    cancelled=threading.Event()
-                    with self.pending_lock:
-                        self.pending[data['id']]=cancelled
-                    data['_cancelled']=cancelled
-                    try: self.requests.put_nowait(data)
-                    except queue.Full:
-                        with self.pending_lock: self.pending.pop(data['id'],None)
-                        emit(id=data['id'],error='Desktop helper busy')
-        finally: GLib.idle_add(self.stop)
-
-    def worker(self):
-        while True:
-            data=self.requests.get()
-            try:
-                if self.paused or not self.portal: raise RuntimeError('needs_consent: resume locally first')
-                result=self.portal.execute(data['action'],data.get('args',{}),data['_cancelled'])
-                emit(id=data['id'],data=result)
-            except Exception as e: emit(id=data['id'],error=str(e)[:500])
-            finally:
-                with self.pending_lock: self.pending.pop(data['id'],None)
+class Headless(Controller):
+    """Portal backend for the terminal menu. Resume comes from Go only after
+    the operator typed r; GNOME still shows its own sharing dialog unless a
+    remembered approval (restore token) is reused."""
+    remote_resume=True
+    def __init__(self,loop):
+        super().__init__()
+        self.loop=loop
+        self.begin()
+    def show(self,text): emit(event='notice',message=text)
+    def quit(self): self.loop.quit()
+    def status(self,data): return False
 
 if __name__=='__main__':
-    window=Window()
-    try: Gtk.main()
+    if '--portal' in sys.argv:
+        loop=GLib.MainLoop()
+        controller=Headless(loop)
+        run=loop.run
+    else:
+        controller=Window()
+        run=Gtk.main
+    try: run()
     finally:
-        if window.portal: window.portal.close()
+        if controller.portal: controller.portal.close()

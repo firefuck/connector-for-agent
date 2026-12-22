@@ -37,12 +37,13 @@ type ConnectorOptions struct {
 
 // LocalSettings are chosen by the PC operator and read on every poll/action.
 type LocalSettings struct {
-	mu               sync.Mutex
-	persistent, root bool
+	mu sync.Mutex
+	v  LocalOptions
 }
 
 func NewLocalSettings(o LocalOptions) *LocalSettings {
-	return &LocalSettings{persistent: o.Persistent, root: o.Root}
+	o.Remember, o.Control = false, ""
+	return &LocalSettings{v: o}
 }
 func (s *LocalSettings) Get() LocalOptions {
 	if s == nil {
@@ -50,11 +51,12 @@ func (s *LocalSettings) Get() LocalOptions {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return LocalOptions{Persistent: s.persistent, Root: s.root}
+	return s.v
 }
 func (s *LocalSettings) Set(o LocalOptions) {
+	o.Remember, o.Control = false, ""
 	s.mu.Lock()
-	s.persistent, s.root = o.Persistent, o.Root
+	s.v = o
 	s.mu.Unlock()
 }
 

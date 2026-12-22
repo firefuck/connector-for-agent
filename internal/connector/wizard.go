@@ -67,22 +67,21 @@ func ChooseLocalSettings(in *bufio.Reader, out io.Writer, c client.Config, env W
 		}
 	}
 	before := c
-	if env.Wayland {
-		fmt.Fprintln(out, "GNOME Wayland needs the local window for screen-sharing consent.")
-		c.Control = "window"
-	} else {
-		def := "1"
-		if c.Control == "terminal" {
-			def = "2"
-		}
-		choice := ask("Local control: 1) window  2) terminal menu (default " + def + "): ")
-		if choice == "" {
-			choice = def
-		}
-		c.Control = "window"
-		if choice == "2" || choice == "terminal" {
-			c.Control = "terminal"
-		}
+	def := "1"
+	if c.Control == "terminal" {
+		def = "2"
+	}
+	choice := ask("Local control: 1) window  2) terminal menu (default " + def + "): ")
+	if choice == "" {
+		choice = def
+	}
+	c.Control = "window"
+	if choice == "2" || choice == "terminal" {
+		c.Control = "terminal"
+	}
+	if env.Wayland && c.Control == "terminal" {
+		fmt.Fprintln(out, "GNOME asks once per Resume which monitor to share and whether to allow remote control.")
+		c.RememberConsent = yes("Remember that approval so later Resume (also over SSH) needs no click at the PC?", true)
 	}
 	c.Persistent = yes("Keep an agent's session until it releases or you Pause/Stop?", c.Persistent)
 	c.Root = false

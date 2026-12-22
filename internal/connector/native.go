@@ -33,7 +33,13 @@ type NativeHelper struct {
 }
 
 func StartNativeHelper(ctx context.Context, action func(string)) (*NativeHelper, error) {
-	cmd, err := nativeCommand(ctx)
+	return startNativeHelper(ctx, action, nil, nil)
+}
+
+// startNativeHelper passes notices (plain status text) to notice and extra
+// arguments and environment to the helper process.
+func startNativeHelper(ctx context.Context, action func(string), notice func(string), env []string, args ...string) (*NativeHelper, error) {
+	cmd, err := nativeCommand(ctx, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -48,6 +54,9 @@ func StartNativeHelper(ctx context.Context, action func(string)) (*NativeHelper,
 		return nil, err
 	}
 	cmd.Stderr = os.Stderr
+	if env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	if err = cmd.Start(); err != nil {
 		input.Close()
 		output.Close()
@@ -77,9 +86,9 @@ func StartNativeHelper(ctx context.Context, action func(string)) (*NativeHelper,
 		var once sync.Once
 		for scanner.Scan() {
 			var m struct {
-				Event, ID string
-				Data      any
-				Error     string
+				Event, ID, Message string
+				Data               any
+				Error              string
 			}
 			if json.Unmarshal(scanner.Bytes(), &m) != nil {
 				break
@@ -89,6 +98,10 @@ func StartNativeHelper(ctx context.Context, action func(string)) (*NativeHelper,
 				once.Do(func() { close(h.ready) })
 			case "pause", "resume", "stop":
 				action(m.Event)
+			case "notice":
+				if notice != nil {
+					notice(m.Message)
+				}
 			default:
 				h.mu.Lock()
 				ch := h.pending[m.ID]
