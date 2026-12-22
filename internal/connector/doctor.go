@@ -106,6 +106,8 @@ func Doctor(ctx context.Context, path string) DoctorReport {
 			add("powershell", "ready", "Windows PowerShell executable available.")
 		}
 		add("desktop_access", "unknown", "Run in the logged-in, unlocked user session. UAC secure desktop and disconnected RDP are not supported.")
+
+		add(takeoverCheck(ctx))
 	}
 	return r
 }

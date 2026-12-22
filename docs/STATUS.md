@@ -198,6 +198,18 @@ session bus tanpa portal (tetap Pause, alasan tampil); tes GTK window Xvfb tetap
 lulus. **Belum diuji:** keyboard/mouse fisik asli, GNOME Wayland asli (dialog,
 restore token, input), SSH ke sesi Wayland.
 
+## Takeover di menu terminal Windows (2026-12-22)
+
+Menu terminal Windows kini memasang hook `WH_KEYBOARD_LL`/`WH_MOUSE_LL` di Go
+(thread OS terkunci + message loop sendiri, dilepas saat connector berhenti),
+seperti window WinForms. Tombol/klik/roda fisik langsung Pause; input bertanda
+injected (agent) diabaikan; gerak mouse harus berkelanjutan (>=3 event, >=30
+px dalam 1 detik), jadi satu lompatan `SetCursorPos` dari `desktop_move` tidak
+Pause. Aturan gerak yang sama kini dipakai Linux. Tes klasifikasi pesan hook dan
+deteksi gerak berjalan di Linux; build/vet Windows amd64/386/arm64 bersih.
+**Belum dijalankan di Windows asli** (hook, flag injected, RDP, console).
+README bagian menu terminal ditulis ulang sebagai panduan operator.
+
 ## Installer 1 baris (2026-12-11)
 
 `packaging/install.sh` (Linux) dan `packaging/install.ps1` (Windows) mengunduh

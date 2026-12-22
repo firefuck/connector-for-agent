@@ -32,6 +32,7 @@ Ini **preview**, EXE **portable/unsigned**, bukan installer wizard EXE yang suda
 - [4. Hubungkan agent](#4-hubungkan-agent)
 - [5. Alur kerja agent](#5-alur-kerja-agent)
 - [CLI dan konfigurasi](#cli-dan-konfigurasi)
+  - [Menu terminal tanpa window (panduan operator)](#menu-terminal-tanpa-window)
 - [Operasi harian dan uninstall](#operasi-harian-dan-uninstall)
 - [Data, izin, dan keamanan](#data-izin-dan-keamanan)
 - [Troubleshooting](#troubleshooting)
@@ -91,7 +92,7 @@ Agent tidak perlu plugin remote desktop terpisah jika host agent sudah mendukung
 | Windows interaktif | Source backend PowerShell/.NET, binary x64 | Belum diuji pada Windows asli; jangan anggap dukungan semua aplikasi sudah tervalidasi |
 | Instalasi Linux | DEB, icon/menu desktop, autostart setelah pairing | Install/remove diuji terisolasi; login/autostart desktop nyata belum diuji |
 | Instalasi Windows | EXE portable, script per-user, source installer Inno Setup + script signing | Build installer/instalasi Windows belum diuji; signature memerlukan sertifikat pemilik |
-| Kontrol lokal | Window GTK/WinForms, atau menu terminal (`connector --terminal`) untuk X11/Wayland/Windows; Pause/Resume/Stop, indikator, shortcut; takeover evdev di menu terminal Linux | GTK diuji di Xvfb; menu terminal diuji di pty Linux (Wayland: helper portal dengan bus tanpa GNOME), belum di console Windows/GNOME asli; takeover evdev diuji dengan FIFO, bukan keyboard asli; takeover Windows belum diuji; window GNOME tanpa takeover |
+| Kontrol lokal | Window GTK/WinForms, atau menu terminal (`connector --terminal`) untuk X11/Wayland/Windows; Pause/Resume/Stop, indikator, shortcut; takeover (jeda saat PC disentuh) di window Windows dan menu terminal Linux/Windows | GTK diuji di Xvfb; menu terminal diuji di pty Linux (Wayland: helper portal dengan bus tanpa GNOME), belum di console Windows/GNOME asli; takeover Linux diuji dengan device tiruan, bukan keyboard asli; takeover Windows belum diuji di Windows asli; window GNOME tanpa takeover |
 | Sesi terkunci/UAC/RDP disconnected | Belum didukung | Fokus saat ini desktop aktif ketika user bekerja; prompt UAC disetujui lokal |
 
 PC Online hanya berarti connector baru menghubungi gateway, bukan jaminan capture/input siap. Lihat kemampuan perangkat dan hasil tool. Tidak ada Wake-on-LAN, auto-login, video streaming, PTY interaktif atau integrasi DOM/CDP pada versi ini.
@@ -418,38 +419,75 @@ Connector normal menampilkan window dan mulai Pause. Opsi `connector --headless`
 
 ### Menu terminal tanpa window
 
-Kalau tidak mau membuka window kontrol, pilih **2) terminal menu** di wizard (jalankan `relaydesk` tanpa argumen / double-click EXE), atau jalankan langsung di terminal/console sesi desktop yang sama:
+Menu terminal adalah "remote" berupa teks di PC yang dikontrol. Fungsinya sama dengan window kontrol: **agent hanya bisa bekerja setelah operator di PC mengizinkan**, dan operator bisa menghentikannya kapan saja.
 
-```sh
-relaydesk connector --terminal
-relaydesk connector --terminal --persistent --root   # Linux, sesi permanen + root
-# Windows: .\relaydesk.exe connector --terminal --persistent
+#### Mulai dalam 3 langkah
+
+1. Di PC yang mau dikontrol, buka terminal (Linux) atau PowerShell (Windows) **di sesi desktop yang sedang login**, lalu jalankan:
+
+   ```sh
+   relaydesk connector --terminal          # Linux
+   .\relaydesk.exe connector --terminal    # Windows
+   ```
+
+   Bisa juga lewat wizard: jalankan `relaydesk` tanpa argumen (atau double-click EXE), lalu pilih **2) terminal menu**. Pilihan ini diingat; start berikutnya cukup tekan Enter.
+2. Menu selalu mulai dalam keadaan **PAUSED** (agent ditolak). Ketik `r` lalu Enter untuk mengizinkan agent.
+3. Selesai? Ketik `p` untuk jeda, atau `q` untuk berhenti total.
+
+Biarkan jendela terminal tetap terbuka. Menutup terminal sama dengan berhenti.
+
+#### Perintah
+
+| Ketik lalu Enter | Artinya |
+| --- | --- |
+| `r` | **Izinkan** agent bekerja |
+| `r 30` atau `r 1h30m` | Izinkan, lalu jeda otomatis setelah 30 menit / 1,5 jam |
+| `p` | **Jeda**: pekerjaan agent yang sedang jalan dibatalkan |
+| `k` | Keluarkan agent yang sedang memegang PC (tanpa jeda); agent harus mulai sesi lagi |
+| `s` | Lihat status dan pengaturan |
+| `l` | Lihat 20 aksi agent terakhir (nama tool dan berhasil/gagal saja, tanpa isi) |
+| `takeover on\|off` | Jeda otomatis saat keyboard/mouse PC ini disentuh (default: on) |
+| `persist on\|off` | Agent boleh memegang PC terus sampai ia selesai atau Anda jeda |
+| `root on\|off` | Linux: izinkan agent menjalankan perintah root lewat `sudo -n` |
+| `consent on\|off` | GNOME Wayland: ingat izin share layar, jadi `r` berikutnya tanpa klik |
+| `q` | **Berhenti** dan putuskan koneksi |
+| `h` | Tampilkan daftar perintah |
+
+Semua pengaturan `on|off` langsung berlaku dan diingat untuk start berikutnya. Setelah `r`, agent selalu harus memulai sesi baru; pekerjaan lama tidak diulang otomatis. Izin hanya bisa diberikan dari keyboard di menu ini, tidak bisa dari gateway, dashboard atau agent.
+
+#### Takeover: agent otomatis berhenti saat PC dipakai orang
+
+Kalau takeover `on` dan seseorang **menekan tombol keyboard, klik, scroll, atau menggeser mouse** di PC ini, connector langsung jeda. Di terminal muncul:
+
+```text
+[14:05:12] Keyboard/mouse used on this PC: paused (takeover). Type r to resume.
 ```
 
-Wizard menyimpan pilihan di file config. Start berikutnya cukup Enter untuk memakai pilihan yang sama, atau ketik `c` untuk mengubah. `relaydesk start` (alias `connector`) juga memakai pilihan tersimpan, termasuk menu terminal. Flag menimpa pilihan tersimpan: `--terminal`, `--window`, `--persistent`, `--root` (`--root=false` mematikan). Kalau menu terminal tersimpan tapi tidak ada terminal interaktif (misalnya autostart), connector membuka window.
+Ketik `r` kalau agent boleh lanjut. Yang **tidak** memicu takeover:
 
-| Ketik + Enter | Fungsi |
-| --- | --- |
-| `r` | Resume: agent boleh acquire lease baru |
-| `r 30m` / `r 30` / `r 1h30m` | Resume lalu Pause otomatis setelah durasi itu (angka saja = menit) |
-| `p` | Pause: batalkan pekerjaan berjalan dan blokir agent |
-| `k` | Kick: putus agent yang sedang memegang PC tanpa Pause; ia harus acquire lagi |
-| `s` | Status lokal, sisa waktu auto-pause, status gateway dan pengaturan |
-| `l` | 20 aksi agent terakhir: jam, agent, tool, ok/error (tanpa argumen/output) |
-| `persist on\|off` | Nyalakan/matikan sesi permanen saat itu juga; lease yang ada diputus |
-| `root on\|off` | Nyalakan/matikan `system_exec_root`; `on` dicek dulu dengan `sudo -n` |
-| `takeover on\|off` | Linux: Pause otomatis saat keyboard/mouse fisik PC ini dipakai (default on) |
-| `consent on\|off` | GNOME Wayland: ingat izin share layar, jadi `r` berikutnya (juga lewat SSH) tanpa klik di PC |
-| `q` | Stop: putuskan koneksi dan tulis marker Stop seperti tombol Stop |
-| `h` | Tampilkan menu |
+- klik, ketikan dan gerakan mouse yang dilakukan agent sendiri;
+- getaran kecil mouse, atau satu lompatan kursor;
+- Enter dan klik izin dari operator dalam 2 detik setelah `r`;
+- perintah yang diketik lewat SSH.
 
-Perubahan `persist`/`root`/`takeover`/`consent` langsung berlaku dan disimpan di config untuk start berikutnya.
+Perlu diingat: mengetik di menu terminal **di PC yang sama** saat agent bekerja juga dihitung "PC dipakai", jadi agent ikut jeda. Itu disengaja. Kalau mengganggu, ketik `takeover off`.
 
-Menu mulai Pause dan mencetak baris status setiap kali status berubah. Resume tetap hanya dari keyboard lokal; tidak ada Resume lewat MCP, gateway atau `control`. Terminal tetap harus terbuka: menutup terminal/console menghentikan connector (tanpa marker Stop), Ctrl+C memutus koneksi. Frame guard screenshot-sebelum-input tetap berlaku. Batasan: stdin harus terminal interaktif dan tidak bisa digabung dengan `--headless`/`--autostart`. Di Windows, mode terminal belum memasang shortcut Ctrl+Alt+P, hook takeover input fisik, maupun Pause otomatis saat lock/disconnect — itu fitur window WinForms; pakai `p` untuk Pause. Pada X11, connector tetap harus punya `DISPLAY` sesi desktop.
+| Sistem | Yang perlu disiapkan | Cara cek |
+| --- | --- | --- |
+| Linux (X11 dan Wayland) | Akses baca `/dev/input`: tambahkan user ke grup `input` (`sudo usermod -aG input $USER`, lalu logout/login), **atau** sudo tanpa password (`sudo relaydesk sudoers --op enable`). Lewat sudo, proses root kecil hanya mengabarkan "ada input", tanpa tombol apa yang ditekan. | `relaydesk doctor` → baris `takeover`; di menu ketik `s` → `Takeover: on (...)` |
+| Windows | Tidak ada. Connector memakai hook keyboard/mouse Windows, sama seperti window kontrol. | Di menu ketik `s` → `Takeover: on (low-level keyboard/mouse hooks)` |
 
-**Takeover di menu terminal (Linux X11 dan Wayland):** begitu ada tombol keyboard/mouse ditekan, scroll, atau mouse digerakkan cukup jauh di PC ini, connector langsung Pause (job dibatalkan, agent harus acquire lagi setelah `r`). Input agent sendiri tidak memicu takeover karena xdotool (XTEST) dan portal GNOME tidak lewat evdev. Ada jeda 2 detik setelah Resume untuk Enter/klik izin dari operator. Butuh akses baca `/dev/input`: user di grup `input`, atau sudo NOPASSWD (connector menjalankan `sudo -n relaydesk input-watch` yang hanya mengirim satu baris kosong per input, tanpa kode tombol). Mengetik di menu terminal pada PC yang sama juga dihitung input fisik; lewat SSH tidak. Matikan dengan `takeover off`.
+Kalau `s` menampilkan `Takeover: unavailable (...)`, alasannya tertulis di dalam kurung. Agent tetap bisa dijeda manual dengan `p`.
 
-**GNOME Wayland di menu terminal:** helper portal berjalan tanpa window. `r` meminta izin share layar; GNOME menampilkan dialognya sendiri (pilih satu monitor, izinkan remote control) dan connector baru Resume setelah disetujui. Pause sebelum izin selesai membatalkan permintaan itu. Dengan `consent on`, token restore portal (RemoteDesktop v2) disimpan di `connector.json.portal-token` (mode 0600, tidak pernah dikirim ke gateway), jadi `r` berikutnya bisa tanpa klik — termasuk dari SSH setelah izin pertama diberikan di depan PC. `consent off` menghapus token; cabut juga di Settings GNOME bila terdaftar. Apakah GNOME versi tertentu menerima token untuk RemoteDesktop belum diuji; bila tidak, dialog tetap muncul.
+#### GNOME Wayland
+
+Menu terminal juga bisa dipakai di GNOME Wayland:
+
+1. Jalankan `relaydesk connector --terminal`, lalu ketik `r`.
+2. GNOME menampilkan dialog share layar. Pilih **satu monitor** dan izinkan **remote control**.
+3. Setelah disetujui, terminal menulis `Screen sharing approved` dan agent boleh bekerja. Kalau ditolak atau Anda jeda sebelum menyetujui, agent tetap ditolak.
+
+Supaya tidak perlu klik dialog setiap kali: ketik `consent on` sebelum `r`, lalu setujui dialog **sekali** di depan PC. Untuk `r` berikutnya, termasuk dari SSH, GNOME memakai izin yang diingat. Izin itu disimpan di file `connector.json.portal-token` (hanya bisa dibaca user Anda, tidak pernah dikirim ke gateway). `consent off` menghapusnya; cabut juga di Settings GNOME bila terdaftar. Belum dipastikan semua versi GNOME menerima izin yang diingat untuk remote control. Kalau tidak, dialog tetap muncul.
 
 Menjalankan dari SSH ke sesi Wayland yang sedang login (user yang sama):
 
@@ -458,6 +496,22 @@ export XDG_SESSION_TYPE=wayland XDG_RUNTIME_DIR=/run/user/$(id -u)
 export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
 relaydesk connector --terminal
 ```
+
+#### Pertanyaan umum
+
+- **Agent tiba-tiba berhenti sendiri?** Kemungkinan takeover (ada yang menyentuh PC), auto-pause dari `r 30`, layar terkunci (Wayland), atau izin share layar dicabut. Penyebabnya tertulis di terminal. Ketik `r` untuk lanjut.
+- **Agent ditolak padahal sudah `r`?** Agent harus memulai sesi baru (`session_acquire`) setelah setiap jeda.
+- **Terminal tertutup, apa yang terjadi?** Connector berhenti dengan aman. Jalankan lagi untuk menyambung; tetap mulai dalam keadaan PAUSED.
+- **Beda `p` dan `q`?** `p` hanya jeda, koneksi tetap ada. `q` berhenti total; autostart tidak menyala lagi sampai Anda menjalankan connector secara manual.
+
+#### Detail teknis
+
+Flag menimpa pilihan tersimpan: `--terminal`, `--window`, `--persistent`, `--root` (`--root=false` mematikan). `relaydesk start` sama dengan `relaydesk connector`. Kalau menu terminal tersimpan tapi tidak ada terminal interaktif (misalnya autostart), connector membuka window. Mode terminal tidak bisa digabung dengan `--headless`/`--autostart`. Frame guard (screenshot baru sebelum setiap input) tetap berlaku. Pada X11 connector harus punya `DISPLAY` sesi desktop.
+
+- Takeover Linux membaca evdev. xdotool (XTEST) dan portal GNOME tidak lewat evdev. Gerakan mouse dihitung bila minimal 3 event dan 30 unit dalam 1 detik. Perangkat yang dicolok belakangan ikut terbaca.
+- Takeover Windows memakai hook `WH_KEYBOARD_LL`/`WH_MOUSE_LL` di thread khusus. Input bertanda injected (SendInput/keybd_event/mouse_event dari agent) diabaikan, begitu juga satu lompatan `SetCursorPos`. Hook hanya melihat desktop sesi ini, bukan UAC secure desktop atau layar kunci.
+- Di Windows, mode terminal belum memasang shortcut Ctrl+Alt+P maupun jeda otomatis saat lock/disconnect. Itu fitur window WinForms.
+- Di Wayland, helper portal berjalan tanpa window dan hanya menerima Resume dari menu ini. Izin yang datang setelah operator menjeda dibuang. "Ingat izin" memakai `persist_mode`=2 + `restore_token` RemoteDesktop v2.
 
 **Sesi permanen** (`--persistent` atau jawaban wizard): agent yang sudah acquire memegang PC sampai ia `session_release` atau operator menekan `p`/`q`. Agent lain tertahan selama itu; Pause lalu Resume untuk mengambil alih. Berlaku juga di mode window.
 
