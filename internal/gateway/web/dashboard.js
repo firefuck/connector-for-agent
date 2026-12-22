@@ -68,7 +68,7 @@ function secretField(label, value) {
   copy.onclick = async () => { try { await navigator.clipboard.writeText(value); el('notice').textContent = label + ' disalin.'; } catch { input.focus(); input.select(); el('notice').textContent = 'Teks dipilih. Gunakan Salin / Ctrl+C.'; } };
   row.append(input, copy); group.append(caption, row); el('result').append(group);
 }
-const installBase = 'https://raw.githubusercontent.com/firefuck/connector-for-agent/main/packaging/';
+const installBase = 'https://github.com/firefuck/connector-for-agent/releases/download/v0.1.0-preview.3/';
 const shQuote = v => "'" + String(v).replace(/'/g, "'\\''") + "'";
 const psQuote = v => "'" + String(v).replace(/'/g, "''") + "'";
 // One-line installers: download a verified release, pair, start the terminal menu.

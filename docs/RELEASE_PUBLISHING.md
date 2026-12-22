@@ -37,6 +37,10 @@ isi `release-notes.md` ke deskripsi release.
 
 ## Publikasi versi berikutnya
 
+Perintah 1 baris mengunduh `install.sh`/`install.ps1` dari aset release, jadi
+URL tag di README, `dashboard.js` dan kedua script harus ikut diganti;
+`prepare-release.py` menolak jalan bila ada yang tertinggal atau checkout kotor.
+
 Jangan rerun workflow preview untuk mengganti aset versi yang sudah published.
 Workflow sengaja menolak penggantian tersebut. Siapkan versi dan tag baru terlebih
 dahulu: perbarui versi aplikasi, nama aset/tag dalam bundler dan workflow,

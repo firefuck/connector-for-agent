@@ -93,7 +93,7 @@ Tambahan pada tanggal yang sama (juga mulai `v0.1.0-preview.2`):
 
 ## Menu terminal connector (2026-12-11)
 
-Belum ada di paket preview. `relaydesk connector --terminal` mengganti window
+Masuk mulai `v0.1.0-preview.3`. `relaydesk connector --terminal` mengganti window
 kontrol dengan menu teks (r Resume, p Pause, s Status, q Stop, h Help) pada
 terminal yang sama. Mulai Pause, Resume hanya dari stdin terminal lokal, frame
 guard tetap aktif, `system_info.local_control` bernilai `terminal`. Stop menulis
@@ -231,11 +231,11 @@ user non-root dengan mirror lokal dari `dist/`: pairing + menu terminal di pty,
 checksum rusak ditolak, release preview.2 asli ditolak karena belum punya menu
 terminal. Jalur DEB/apt tidak dijalankan di sini. `install.ps1` hanya diparse dan
 logika checksum-nya dicoba di PowerShell 7 Linux; **belum dijalankan di Windows**.
-Butuh release baru dan merge ke `main` (URL raw menunjuk `main`).
+Masuk mulai `v0.1.0-preview.3`; sejak itu script diambil dari aset release, bukan `main`.
 
 ## Wizard, sesi permanen dan root (2026-12-11)
 
-Belum ada di paket preview. Wizard menanyakan window/menu terminal, sesi
+Masuk mulai `v0.1.0-preview.3`. Wizard menanyakan window/menu terminal, sesi
 permanen dan akses root, lalu menyimpannya di config (Enter memakai ulang, `c`
 mengubah). Sesi permanen: connector mengirim `persistent`, gateway memberi lease
 yang hanya berakhir lewat release, Pause/Stop/generasi lokal baru, izin/revoke

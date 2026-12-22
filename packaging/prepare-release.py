@@ -8,7 +8,7 @@ import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-TAG = 'v0.1.0-preview.2'
+TAG = 'v0.1.0-preview.3'
 OUT = ROOT / 'dist' / 'release'
 
 def command(*args):
@@ -18,12 +18,21 @@ def main():
     version = command(str(ROOT / 'dist/relaydesk-linux-amd64'), 'version')
     if version != 'RelayDesk 0.1.0':
         raise SystemExit('Update release tag, asset names and download documentation for the new version.')
+    # One-line commands download the installers from this very release.
+    for name in ('README.md', 'internal/gateway/web/dashboard.js', 'packaging/install.sh', 'packaging/install.ps1'):
+        if 'releases/download/' + TAG + '/' not in (ROOT / name).read_text():
+            raise SystemExit(name + ' does not point at ' + TAG)
+    if command('git', 'status', '--porcelain'):
+        raise SystemExit('Commit or remove local changes first; BUILDINFO names the source commit.')
     commit = command('git', 'rev-parse', 'HEAD')
     OUT.mkdir(exist_ok=True)
     for name in ('relaydesk.exe', 'relaydesk-linux-amd64', 'relaydesk_0.1.0_amd64.deb',
                  'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md'):
         shutil.copyfile(ROOT / 'dist' / name, OUT / name)
         (OUT / name).chmod(0o755 if name == 'relaydesk-linux-amd64' else 0o644)
+    for name in ('install.sh', 'install.ps1'):
+        shutil.copyfile(ROOT / 'packaging' / name, OUT / name)
+        (OUT / name).chmod(0o644)
     quick = (ROOT / 'docs/RELEASE_QUICKSTART.txt').read_text().replace('@COMMIT@', commit)
     (OUT / 'QUICKSTART.txt').write_text(quick)
     (OUT / 'BUILDINFO.txt').write_text('\n'.join([
