@@ -3,8 +3,10 @@ package connector
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"relaydesk/internal/protocol"
 	"strconv"
 	"strings"
@@ -20,6 +22,9 @@ const terminalMenuHelp = `Commands (type, then Enter):
   l                recent agent actions
   persist on|off   keep an agent's session until it releases or you pause/stop
   root on|off      allow system_exec_root via passwordless sudo (Linux)
+  takeover on|off  pause when someone uses this PC's keyboard or mouse (Linux)
+  consent on|off   GNOME Wayland: remember the screen-sharing approval so a
+                   later r (also over SSH) needs no click at the PC
   q                stop and disconnect (autostart stays off until a manual start)
   h                this help
 `
@@ -51,12 +56,70 @@ type terminalMenu struct {
 	log       []terminalAction
 	autoPause *time.Timer
 	pauseAt   time.Time
+	// consent, on GNOME Wayland, asks the portal helper for sharing consent;
+	// the session resumes only when it is granted.
+	consent   func(remember bool) bool
+	tokenFile string
+	// watch starts the physical-input watcher once; takeover names it
+	// ("" when not started or unavailable, then takeoverErr says why).
+	watch                 func() (string, error)
+	watchOnce             sync.Once
+	takeover, takeoverErr string
+	resumedAt             time.Time
 }
 
+// takeoverGrace ignores the operator's own last keypress or consent click.
+var takeoverGrace = 2 * time.Second
+
 func newTerminalMenu(out io.Writer, session *LocalSession, settings *LocalSettings, rootMethod string, check func() (string, error), save func(LocalOptions) error) *terminalMenu {
-	m := &terminalMenu{out: out, session: session, settings: settings, rootMethod: rootMethod, check: check, save: save}
+	return &terminalMenu{out: out, session: session, settings: settings, rootMethod: rootMethod, check: check, save: save}
+}
+func (m *terminalMenu) intro() {
 	m.print("%s%sStarted PAUSED. Type r and Enter to allow agents.\n", terminalMenuHelp, m.describeSettings())
-	return m
+}
+func (m *terminalMenu) notice(text string) {
+	m.print("[%s] %s\n", time.Now().Format("15:04:05"), text)
+}
+func (m *terminalMenu) markResumed() {
+	m.mu.Lock()
+	m.resumedAt = time.Now()
+	m.mu.Unlock()
+}
+func (m *terminalMenu) startTakeover() {
+	m.watchOnce.Do(func() {
+		method, err := "", errors.New("no input watcher")
+		if m.watch != nil {
+			method, err = m.watch()
+		}
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.takeover, m.takeoverErr = method, ""
+		if err != nil {
+			m.takeover, m.takeoverErr = "", err.Error()
+		}
+	})
+}
+
+// Physical pauses a running session on keyboard or mouse use at this PC.
+// It never resumes: the operator types r when the agent may continue.
+func (m *terminalMenu) Physical(action func(string)) {
+	if m.settings.Get().NoTakeover {
+		return
+	}
+	if _, paused, stopped := m.session.Snapshot(); paused || stopped {
+		return
+	}
+	m.control.Lock()
+	defer m.control.Unlock()
+	m.mu.Lock()
+	grace := time.Since(m.resumedAt) < takeoverGrace
+	m.mu.Unlock()
+	if _, paused, stopped := m.session.Snapshot(); grace || paused || stopped {
+		return
+	}
+	m.setAutoPause(0, action)
+	action("pause")
+	m.notice("Keyboard/mouse used on this PC: paused (takeover). Type r to resume.")
 }
 func (m *terminalMenu) print(format string, args ...any) {
 	m.mu.Lock()
@@ -75,7 +138,26 @@ func (m *terminalMenu) describeSettings() string {
 			root = "on (connector runs as root)"
 		}
 	}
-	return "Persistent session: " + persistent + "\nRoot commands: " + root + "\n"
+	m.mu.Lock()
+	takeover, reason := m.takeover, m.takeoverErr
+	m.mu.Unlock()
+	switch {
+	case current.NoTakeover:
+		takeover = "off"
+	case takeover == "":
+		takeover = "unavailable (" + reason + ")"
+	default:
+		takeover = "on (" + takeover + ")"
+	}
+	text := "Persistent session: " + persistent + "\nRoot commands: " + root + "\nTakeover: " + takeover + "\n"
+	if m.consent != nil {
+		consent := "ask GNOME each Resume"
+		if current.RememberConsent {
+			consent = "remembered after the first approval"
+		}
+		text += "Screen sharing: " + consent + "\n"
+	}
+	return text
 }
 
 // printable replaces terminal control characters (C0, DEL, C1) in text from
@@ -249,6 +331,33 @@ func (m *terminalMenu) toggle(name, value string) {
 		if !on {
 			m.session.Change("kick")
 		}
+	case "takeover":
+		if !next.NoTakeover == on {
+			m.print("Takeover already %s.\n", value)
+			return
+		}
+		next.NoTakeover = !on
+		m.settings.Set(next)
+		if on {
+			m.startTakeover()
+		}
+	case "consent":
+		if m.consent == nil {
+			m.print("consent applies to GNOME Wayland only.\n")
+			return
+		}
+		if next.RememberConsent == on {
+			m.print("Remembered consent already %s.\n", value)
+			return
+		}
+		next.RememberConsent = on
+		m.settings.Set(next)
+		if !on {
+			if err := os.Remove(m.tokenFile); err != nil && !os.IsNotExist(err) {
+				m.print("Could not delete the remembered approval %s: %v\n", m.tokenFile, err)
+			}
+			m.print("Forgotten here. Also revoke it in GNOME Settings > Privacy > Screen Sharing if listed.\n")
+		}
 	}
 	m.print("%s", m.describeSettings())
 	if name == "root" && !on {
@@ -326,8 +435,22 @@ func (m *terminalMenu) command(command, arg string, action func(string)) bool {
 		// Resume while running only changes the timer: a new generation
 		// would cancel the agent's action and drop its lease.
 		_, paused, _ := m.session.Snapshot()
+		if paused && m.consent != nil {
+			if !m.consent(m.settings.Get().RememberConsent) {
+				m.print("Portal helper unavailable; still paused.\n")
+				return false
+			}
+			m.setAutoPause(d, action)
+			if m.settings.Get().RememberConsent {
+				m.print("Asking GNOME for screen sharing; a remembered approval is reused, otherwise approve the dialog on this PC.\n")
+			} else {
+				m.print("Asking GNOME for screen sharing: approve the dialog on this PC (pick one monitor, allow remote control).\n")
+			}
+			return false
+		}
 		if paused {
 			action("resume")
+			m.markResumed()
 		}
 		m.setAutoPause(d, action)
 		switch {
@@ -351,7 +474,7 @@ func (m *terminalMenu) command(command, arg string, action func(string)) bool {
 		m.report()
 	case "l", "log":
 		m.showLog()
-	case "persist", "root":
+	case "persist", "root", "takeover", "consent":
 		m.toggle(command, arg)
 	case "q", "stop", "quit", "exit":
 		m.setAutoPause(0, action)

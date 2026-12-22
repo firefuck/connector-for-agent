@@ -25,6 +25,8 @@ func startTerminal(t *testing.T, opts connector.LocalOptions) (*Gateway, string,
 	t.Cleanup(func() { os.RemoveAll(cache) })
 	t.Setenv("XDG_CACHE_HOME", cache)
 	t.Setenv("XDG_SESSION_TYPE", "x11")
+	// Takeover reads real keyboards/mice; connector tests cover it.
+	opts.NoTakeover = true
 	g, admin, _ := fixture(t)
 	t.Cleanup(func() { g.Close() })
 	device, id := pairDevice(t, admin)

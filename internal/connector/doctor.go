@@ -86,7 +86,6 @@ func Doctor(ctx context.Context, path string) DoctorReport {
 					}
 				}
 			}
-			add("takeover", "unsupported", "GNOME portal does not expose reliable physical-input detection. Use local Pause or configure the GNOME pause shortcut.")
 		} else if os.Getenv("DISPLAY") != "" {
 			for _, tool := range []string{"xdotool", "import", "xclip", "xdg-open"} {
 				if _, e := exec.LookPath(tool); e != nil {
@@ -99,6 +98,7 @@ func Doctor(ctx context.Context, path string) DoctorReport {
 		} else {
 			add("desktop", "missing", "Start the connector inside the logged-in graphical user session.")
 		}
+		add(takeoverCheck(ctx))
 	} else if runtime.GOOS == "windows" {
 		if _, e := exec.LookPath("powershell.exe"); e != nil {
 			add("powershell", "missing", "Windows PowerShell is required.")

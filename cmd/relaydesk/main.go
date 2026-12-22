@@ -104,6 +104,9 @@ func mainRun() error {
 			return exitStatus(report.ExitCode)
 		}
 		return nil
+	case "input-watch":
+		// Internal: started by the terminal menu through sudo -n for takeover.
+		return connector.RunInputWatch(ctx, os.Stdin, os.Stdout)
 	case "sudoers":
 		if *op == "list" {
 			*op = "status"
@@ -185,7 +188,7 @@ func mainRun() error {
 			return e
 		}
 		// Saved wizard/menu choices apply unless a flag says otherwise.
-		opts := connector.LocalOptions{Persistent: cfg.Persistent, Root: cfg.Root}
+		opts := connector.LocalOptions{Persistent: cfg.Persistent, Root: cfg.Root, NoTakeover: cfg.TakeoverOff, RememberConsent: cfg.RememberConsent}
 		useTerminal := cfg.Control == "terminal" && !*headless && !*autostart
 		f.Visit(func(v *flag.Flag) {
 			switch v.Name {
@@ -297,7 +300,7 @@ func wizard() error {
 	defer stop()
 	cfg, changed := connector.ChooseLocalSettings(reader, os.Stdout, cfg, connector.DefaultWizardEnv(ctx, setupSudo))
 	// Saved by the connector after it takes the lock, never by a second instance.
-	opts := connector.LocalOptions{Persistent: cfg.Persistent, Root: cfg.Root, Remember: changed, Control: cfg.Control}
+	opts := connector.LocalOptions{Persistent: cfg.Persistent, Root: cfg.Root, NoTakeover: cfg.TakeoverOff, RememberConsent: cfg.RememberConsent, Remember: changed, Control: cfg.Control}
 	if cfg.Control == "terminal" {
 		return connector.RunTerminalConnector(ctx, c, path, reader, os.Stdout, opts)
 	}

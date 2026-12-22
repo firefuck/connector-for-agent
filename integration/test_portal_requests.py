@@ -51,4 +51,42 @@ class RequestTest(unittest.TestCase):
         finally:
             for r in registrations:self.bus.unregister_object(r)
 
+    def test_remembered_consent_sends_and_saves_restore_token(self):
+        import os,tempfile
+        xml=('<node><interface name="org.freedesktop.portal.RemoteDesktop">'
+            '<method name="CreateSession"><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method>'
+            '<method name="SelectDevices"><arg type="o" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method>'
+            '<method name="Start"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method></interface>'
+            '<interface name="org.freedesktop.portal.ScreenCast"><method name="SelectSources"><arg type="o" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method></interface>'
+            '<interface name="org.freedesktop.DBus.Properties"><method name="Get"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="v" direction="out"/></method></interface>'
+            '<interface name="org.freedesktop.portal.Session"><method name="Close"/></interface></node>')
+        info=Gio.DBusNodeInfo.new_for_xml(xml);seen={}
+        def called(conn,sender,path,interface,method,params,invocation):
+            if method=='Get':invocation.return_value(GLib.Variant('(v)',(GLib.Variant('u',2),)));return
+            if method=='Close':invocation.return_value(None);return
+            options=params.unpack()[-1];seen[method]=options
+            handle='/org/freedesktop/portal/desktop/request/'+sender[1:].replace('.','_')+'/'+options['handle_token']
+            invocation.return_value(GLib.Variant('(o)',(handle,)))
+            results={'CreateSession':{'session_handle':GLib.Variant('s','/session/test')},
+                'Start':{'devices':GLib.Variant('u',3),'streams':GLib.Variant('a(ua{sv})',[]),'restore_token':GLib.Variant('s','new-token')}}.get(method,{})
+            conn.emit_signal(sender,handle,'org.freedesktop.portal.Request','Response',GLib.Variant('(ua{sv})',(0,results)))
+        registrations=[self.bus.register_object(module.PATH,i,called,None,None) for i in info.interfaces]
+        portal=module.Portal.__new__(module.Portal);portal.bus=self.bus;portal.cancel=threading.Event()
+        portal.closed_subscription=portal.pipeline=portal.fd=portal.session=portal.frame_id=None;portal.lost=lambda m:None
+        with tempfile.TemporaryDirectory() as d:
+            module.TOKEN_FILE=os.path.join(d,'token')
+            module.save_token('old-token')
+            try:
+                with self.assertRaisesRegex(RuntimeError,'exactly one monitor'):portal.start(lambda:True,True)
+                self.assertEqual(seen['SelectDevices']['persist_mode'],2)
+                self.assertEqual(seen['SelectDevices']['restore_token'],'old-token')
+                self.assertEqual(module.load_token(),'new-token')
+                seen.clear();module.save_token('kept')
+                with self.assertRaisesRegex(RuntimeError,'exactly one monitor'):portal.start(lambda:True,False)
+                self.assertNotIn('persist_mode',seen['SelectDevices']);self.assertNotIn('restore_token',seen['SelectDevices'])
+                self.assertEqual(module.load_token(),'kept')
+            finally:
+                portal.session=None
+                for r in registrations:self.bus.unregister_object(r)
+
 if __name__=='__main__':unittest.main()

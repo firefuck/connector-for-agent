@@ -170,6 +170,34 @@ Jumlah tes Go tetap 76, semuanya ikut pindah ke paket kodenya. Ada `Makefile`
 `RELAYDESK_X11_TEST=1 go test -race ./internal/hostexec -run '^TestLinux'`;
 belum dijalankan ulang di sini (tanpa Xvfb), begitu juga GUI/Wayland/Windows.
 
+## Takeover dan Wayland di menu terminal (2026-12-22)
+
+Menu terminal Linux kini Pause otomatis pada input fisik: pembaca evdev di Go
+(tombol/klik/scroll, gerak pointer >=30 unit per detik; release/autorepeat dan
+jitter diabaikan), dengan rescan hotplug, jeda 2 detik setelah Resume, toggle
+`takeover on|off` tersimpan (`takeover_off`); watcher baru dijalankan saat takeover on. Tanpa akses `/dev/input` ia memakai
+`sudo -n relaydesk input-watch` yang hanya mencetak baris kosong; tanpa keduanya
+menu menulis alasannya. `doctor` melaporkan status takeover. Windows terminal
+belum punya takeover.
+
+GNOME Wayland tidak lagi ditolak di menu terminal: helper Python `--portal`
+(tanpa GTK window) menerima Resume hanya dari Go setelah operator mengetik `r`;
+gate di Go me-resume sesi hanya untuk consent yang masih berlaku, consent telat
+setelah Pause dibuang dan helper diminta berhenti. `consent on|off`
+(`remember_consent`) memakai `persist_mode`=2 + `restore_token` RemoteDesktop v2;
+token disimpan 0600 di samping config. Wizard menawarkan menu terminal juga di
+Wayland.
+
+Diuji: tes Go evdev dengan FIFO (tekan, release, autorepeat, jitter, gerak, roda),
+takeover di menu (grace, off, watcher hanya jalan saat on), gate consent (consent telat, exit
+helper bukan Stop); tes Python helper headless dengan portal palsu dan opsi
+D-Bus `persist_mode`/`restore_token` lewat bus palsu; binary di pty sebagai user
+non-root dengan sudo nyata dan `/dev/input/event0` FIFO root-only (agent ditolak
+setelah satu tombol, proses root berhenti saat `q`); menu Wayland di pty dengan
+session bus tanpa portal (tetap Pause, alasan tampil); tes GTK window Xvfb tetap
+lulus. **Belum diuji:** keyboard/mouse fisik asli, GNOME Wayland asli (dialog,
+restore token, input), SSH ke sesi Wayland.
+
 ## Installer 1 baris (2026-12-11)
 
 `packaging/install.sh` (Linux) dan `packaging/install.ps1` (Windows) mengunduh

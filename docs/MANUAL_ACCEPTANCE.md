@@ -190,6 +190,8 @@ mode itu. Jangan memakai mode tes tersebut untuk memenuhi acceptance kontrol lok
 | Sesi permanen | `--persistent`; agent A acquire, tunggu >5 menit idle; agent B acquire | B tetap ditolak; setelah `p` lalu `r`, lease A hilang dan B dapat acquire |
 | Root sudo | `sudo relaydesk sudoers --op enable`, `--root`; `system_exec_root` `id -u` lalu Pause saat `sleep 60` | Output `0`; Pause menghentikan proses root; tanpa izin tool atau tanpa `--root` ditolak |
 | Menu terminal | `connector --terminal`; acquire sebelum `r`, lalu `r`, `p`, `s`, `q`; ulangi dengan menutup console | Awal Pause dan acquire ditolak; `r` mengizinkan lease baru; `p` membatalkan job; `q` menulis marker Stop; tutup console menghentikan connector tanpa marker. Windows: tidak ada Ctrl+Alt+P/takeover di mode ini |
+| Takeover terminal Linux | `doctor` (takeover ready), `connector --terminal`, `r`, agent acquire, lalu sentuh mouse/keyboard fisik | Pause dalam <1 detik; klik/ketik agent sendiri tidak Pause; `takeover off` mematikannya |
+| Wayland terminal | Di GNOME Wayland: `connector --terminal`, `consent on`, `r`, setujui dialog; agent screenshot+klik; `p`, lalu `r` lagi (juga dari SSH) | Resume hanya setelah dialog disetujui; `r` kedua tanpa dialog bila GNOME menerima token; `consent off` memunculkan dialog lagi |
 | Takeover Windows | Resume; gerakkan mouse/ketik fisik | Pause; injeksi agent sendiri tidak Pause; catat bila driver berbeda |
 | Shortcut | Uji kombinasi dari aplikasi lain | Pause bekerja atau kegagalan/conflict tercatat; fallback tombol tersedia |
 | Lock/unlock | Lock saat kontrol, lalu unlock | Tidak mengirim input ke desktop lock; GNOME perlu Resume/consent baru |

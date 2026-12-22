@@ -91,7 +91,7 @@ Agent tidak perlu plugin remote desktop terpisah jika host agent sudah mendukung
 | Windows interaktif | Source backend PowerShell/.NET, binary x64 | Belum diuji pada Windows asli; jangan anggap dukungan semua aplikasi sudah tervalidasi |
 | Instalasi Linux | DEB, icon/menu desktop, autostart setelah pairing | Install/remove diuji terisolasi; login/autostart desktop nyata belum diuji |
 | Instalasi Windows | EXE portable, script per-user, source installer Inno Setup + script signing | Build installer/instalasi Windows belum diuji; signature memerlukan sertifikat pemilik |
-| Kontrol lokal | Window GTK/WinForms, atau menu terminal (`connector --terminal`) untuk X11/Windows; Pause/Resume/Stop, indikator, shortcut | GTK diuji di Xvfb; menu terminal diuji di pty Linux, belum di console Windows; takeover Windows belum diuji; takeover otomatis GNOME tidak tersedia |
+| Kontrol lokal | Window GTK/WinForms, atau menu terminal (`connector --terminal`) untuk X11/Wayland/Windows; Pause/Resume/Stop, indikator, shortcut; takeover evdev di menu terminal Linux | GTK diuji di Xvfb; menu terminal diuji di pty Linux (Wayland: helper portal dengan bus tanpa GNOME), belum di console Windows/GNOME asli; takeover evdev diuji dengan FIFO, bukan keyboard asli; takeover Windows belum diuji; window GNOME tanpa takeover |
 | Sesi terkunci/UAC/RDP disconnected | Belum didukung | Fokus saat ini desktop aktif ketika user bekerja; prompt UAC disetujui lokal |
 
 PC Online hanya berarti connector baru menghubungi gateway, bukan jaminan capture/input siap. Lihat kemampuan perangkat dan hasil tool. Tidak ada Wake-on-LAN, auto-login, video streaming, PTY interaktif atau integrasi DOM/CDP pada versi ini.
@@ -438,12 +438,26 @@ Wizard menyimpan pilihan di file config. Start berikutnya cukup Enter untuk mema
 | `l` | 20 aksi agent terakhir: jam, agent, tool, ok/error (tanpa argumen/output) |
 | `persist on\|off` | Nyalakan/matikan sesi permanen saat itu juga; lease yang ada diputus |
 | `root on\|off` | Nyalakan/matikan `system_exec_root`; `on` dicek dulu dengan `sudo -n` |
+| `takeover on\|off` | Linux: Pause otomatis saat keyboard/mouse fisik PC ini dipakai (default on) |
+| `consent on\|off` | GNOME Wayland: ingat izin share layar, jadi `r` berikutnya (juga lewat SSH) tanpa klik di PC |
 | `q` | Stop: putuskan koneksi dan tulis marker Stop seperti tombol Stop |
 | `h` | Tampilkan menu |
 
-Perubahan `persist`/`root` langsung berlaku dan disimpan di config untuk start berikutnya.
+Perubahan `persist`/`root`/`takeover`/`consent` langsung berlaku dan disimpan di config untuk start berikutnya.
 
-Menu mulai Pause dan mencetak baris status setiap kali status berubah. Resume tetap hanya dari keyboard lokal; tidak ada Resume lewat MCP, gateway atau `control`. Terminal tetap harus terbuka: menutup terminal/console menghentikan connector (tanpa marker Stop), Ctrl+C memutus koneksi. Frame guard screenshot-sebelum-input tetap berlaku. Batasan: stdin harus terminal interaktif, tidak bisa digabung dengan `--headless`/`--autostart`, dan **GNOME Wayland menolak mode ini** karena consent portal butuh window lokal. Di Windows, mode terminal tidak memasang shortcut Ctrl+Alt+P, hook takeover input fisik, maupun Pause otomatis saat lock/disconnect — itu fitur window WinForms; pakai `p` untuk Pause. Pada X11, connector tetap harus punya `DISPLAY` sesi desktop.
+Menu mulai Pause dan mencetak baris status setiap kali status berubah. Resume tetap hanya dari keyboard lokal; tidak ada Resume lewat MCP, gateway atau `control`. Terminal tetap harus terbuka: menutup terminal/console menghentikan connector (tanpa marker Stop), Ctrl+C memutus koneksi. Frame guard screenshot-sebelum-input tetap berlaku. Batasan: stdin harus terminal interaktif dan tidak bisa digabung dengan `--headless`/`--autostart`. Di Windows, mode terminal belum memasang shortcut Ctrl+Alt+P, hook takeover input fisik, maupun Pause otomatis saat lock/disconnect — itu fitur window WinForms; pakai `p` untuk Pause. Pada X11, connector tetap harus punya `DISPLAY` sesi desktop.
+
+**Takeover di menu terminal (Linux X11 dan Wayland):** begitu ada tombol keyboard/mouse ditekan, scroll, atau mouse digerakkan cukup jauh di PC ini, connector langsung Pause (job dibatalkan, agent harus acquire lagi setelah `r`). Input agent sendiri tidak memicu takeover karena xdotool (XTEST) dan portal GNOME tidak lewat evdev. Ada jeda 2 detik setelah Resume untuk Enter/klik izin dari operator. Butuh akses baca `/dev/input`: user di grup `input`, atau sudo NOPASSWD (connector menjalankan `sudo -n relaydesk input-watch` yang hanya mengirim satu baris kosong per input, tanpa kode tombol). Mengetik di menu terminal pada PC yang sama juga dihitung input fisik; lewat SSH tidak. Matikan dengan `takeover off`.
+
+**GNOME Wayland di menu terminal:** helper portal berjalan tanpa window. `r` meminta izin share layar; GNOME menampilkan dialognya sendiri (pilih satu monitor, izinkan remote control) dan connector baru Resume setelah disetujui. Pause sebelum izin selesai membatalkan permintaan itu. Dengan `consent on`, token restore portal (RemoteDesktop v2) disimpan di `connector.json.portal-token` (mode 0600, tidak pernah dikirim ke gateway), jadi `r` berikutnya bisa tanpa klik — termasuk dari SSH setelah izin pertama diberikan di depan PC. `consent off` menghapus token; cabut juga di Settings GNOME bila terdaftar. Apakah GNOME versi tertentu menerima token untuk RemoteDesktop belum diuji; bila tidak, dialog tetap muncul.
+
+Menjalankan dari SSH ke sesi Wayland yang sedang login (user yang sama):
+
+```sh
+export XDG_SESSION_TYPE=wayland XDG_RUNTIME_DIR=/run/user/$(id -u)
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+relaydesk connector --terminal
+```
 
 **Sesi permanen** (`--persistent` atau jawaban wizard): agent yang sudah acquire memegang PC sampai ia `session_release` atau operator menekan `p`/`q`. Agent lain tertahan selama itu; Pause lalu Resume untuk mengambil alih. Berlaku juga di mode window.
 

@@ -122,6 +122,9 @@ type Config struct {
 	Control    string `json:"local_control,omitempty"` // "window" or "terminal"
 	Persistent bool   `json:"persistent_session,omitempty"`
 	Root       bool   `json:"root_exec,omitempty"`
+	// TakeoverOff disables pause-on-physical-input in the terminal menu.
+	TakeoverOff     bool `json:"takeover_off,omitempty"`
+	RememberConsent bool `json:"remember_consent,omitempty"`
 }
 
 func DefaultConfig() string {
