@@ -10,14 +10,14 @@ RelayDesk menghubungkan agent AI yang sudah lo punya ke PC Windows/Linux melalui
 
 ## Download aplikasi
 
-Paket siap unduh tersedia di **[GitHub Releases — v0.1.0-preview.2](https://github.com/firefuck/connector-for-agent/releases/tag/v0.1.0-preview.2)**. EXE, DEB, ZIP Windows dan binary Linux sudah diunggah; checksum hasil unduhan publik diverifikasi pada 12 November 2026. Paket distribusi tidak membutuhkan Go di PC tujuan. Lihat [catatan publikasi](docs/RELEASE_PUBLISHING.md).
+Paket siap unduh tersedia di **[GitHub Releases — v0.1.0-preview.3](https://github.com/firefuck/connector-for-agent/releases/tag/v0.1.0-preview.3)**. Berisi EXE, DEB, ZIP Windows, binary Linux dan script installer. Cara termudah: [pasang dengan 1 baris perintah](#pasang-dengan-1-baris-perintah). Paket distribusi tidak membutuhkan Go di PC tujuan. Lihat [catatan publikasi](docs/RELEASE_PUBLISHING.md).
 
 | Platform | Download | Cara mulai |
 | --- | --- | --- |
-| Windows x64 | [EXE portable](https://github.com/firefuck/connector-for-agent/releases/download/v0.1.0-preview.2/relaydesk.exe) atau [ZIP lengkap + script install](https://github.com/firefuck/connector-for-agent/releases/download/v0.1.0-preview.2/RelayDesk-0.1.0-windows-amd64.zip) | Buka `relaydesk.exe`, lakukan pairing, lalu Resume di window lokal |
-| Ubuntu/Debian amd64 | [Paket DEB](https://github.com/firefuck/connector-for-agent/releases/download/v0.1.0-preview.2/relaydesk_0.1.0_amd64.deb) | `sudo apt install ./relaydesk_0.1.0_amd64.deb`, lalu `relaydesk` sebagai user desktop |
+| Windows x64 | [EXE portable](https://github.com/firefuck/connector-for-agent/releases/download/v0.1.0-preview.3/relaydesk.exe) atau [ZIP lengkap + script install](https://github.com/firefuck/connector-for-agent/releases/download/v0.1.0-preview.3/RelayDesk-0.1.0-windows-amd64.zip) | Buka `relaydesk.exe`, lakukan pairing, lalu Resume di window lokal |
+| Ubuntu/Debian amd64 | [Paket DEB](https://github.com/firefuck/connector-for-agent/releases/download/v0.1.0-preview.3/relaydesk_0.1.0_amd64.deb) | `sudo apt install ./relaydesk_0.1.0_amd64.deb`, lalu `relaydesk` sebagai user desktop |
 
-Versi paket DEB tetap `0.1.0`: bila preview 1 sudah terpasang, gunakan `sudo apt install --reinstall ./relaydesk_0.1.0_amd64.deb`. [Preview 1](https://github.com/firefuck/connector-for-agent/releases/tag/v0.1.0-preview.1) tetap tersedia.
+Versi paket DEB tetap `0.1.0`: bila preview sebelumnya sudah terpasang, gunakan `sudo apt install --reinstall ./relaydesk_0.1.0_amd64.deb`. [Preview 2](https://github.com/firefuck/connector-for-agent/releases/tag/v0.1.0-preview.2) dan [preview 1](https://github.com/firefuck/connector-for-agent/releases/tag/v0.1.0-preview.1) tetap tersedia.
 
 Ini **preview**, EXE **portable/unsigned**, bukan installer wizard EXE yang sudah ditandatangani. Acceptance desktop GNOME/Windows asli masih mengikuti [panduan manual](docs/MANUAL_ACCEPTANCE.md). ZIP Windows menyertakan notice dan script pemasangan per-user; pilih ZIP bila ingin paket lengkap. Release juga menyediakan binary Linux portable, `SHA256SUMS` dan `BUILDINFO.txt` untuk memeriksa hash serta asal commit. Source tetap mengikuti lisensi proprietary di atas.
 
@@ -239,12 +239,12 @@ Hasil **Buat kode pairing** di dashboard juga menampilkan perintah 1 baris yang 
 
 ```sh
 # Linux (Debian/Ubuntu amd64)
-curl -fsSL https://raw.githubusercontent.com/firefuck/connector-for-agent/main/packaging/install.sh | sh -s -- --gateway http://10.20.0.10:8787 --code KODE
+curl -fsSL https://github.com/firefuck/connector-for-agent/releases/download/v0.1.0-preview.3/install.sh | sh -s -- --gateway http://10.20.0.10:8787 --code KODE
 ```
 
 ```powershell
 # Windows x64, PowerShell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/firefuck/connector-for-agent/main/packaging/install.ps1))) -Gateway http://10.20.0.10:8787 -Code KODE
+& ([scriptblock]::Create((irm https://github.com/firefuck/connector-for-agent/releases/download/v0.1.0-preview.3/install.ps1))) -Gateway http://10.20.0.10:8787 -Code KODE
 ```
 
 Script mengunduh release terbaru dari GitHub, mencocokkan SHA-256 dengan `SHA256SUMS`, memasang (Linux: paket DEB lewat `sudo apt-get` bila ada apt, selain itu binary portable di `~/.local/bin`; Windows: `%LocalAppData%\RelayDesk` tanpa hak admin), melakukan pairing, lalu membuka menu terminal dalam keadaan Pause. Gateway `http://` non-loopback ditanyakan dulu apakah benar lewat WireGuard (lewati dengan `--wireguard-http` / `-WireguardHttp`). Tanpa kode dan belum pernah pairing, wizard dibuka.
@@ -258,7 +258,7 @@ Script mengunduh release terbaru dari GitHub, mencocokkan SHA-256 dengan `SHA256
 | `--portable` | — | Paksa binary portable tanpa DEB |
 | `--version TAG` | `-Version TAG` | Pilih release tertentu |
 
-Checksum berasal dari release yang sama, jadi hanya mendeteksi unduhan rusak/terpotong, bukan membuktikan penerbit. Kode pairing ikut tersimpan di riwayat shell; ia sekali pakai dan kedaluwarsa 10 menit. **Script butuh release yang sudah memuat menu terminal**: release `v0.1.0-preview.2` belum memuatnya dan script akan berhenti dengan pesan jelas. Terbitkan release baru setelah perubahan ini di-merge ke `main`.
+Checksum berasal dari release yang sama, jadi hanya mendeteksi unduhan rusak/terpotong, bukan membuktikan penerbit. Kode pairing ikut tersimpan di riwayat shell; ia sekali pakai dan kedaluwarsa 10 menit. Script butuh release yang memuat menu terminal, yaitu `v0.1.0-preview.3` atau lebih baru; versi lama ditolak dengan pesan jelas.
 
 ### Windows
 

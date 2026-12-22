@@ -1,5 +1,5 @@
 # RelayDesk one-line installer for Windows x64, per user, no administrator rights:
-#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/firefuck/connector-for-agent/main/packaging/install.ps1))) -Gateway http://10.20.0.10:8787 -Code KODE
+#   & ([scriptblock]::Create((irm https://github.com/firefuck/connector-for-agent/releases/download/v0.1.0-preview.3/install.ps1))) -Gateway http://10.20.0.10:8787 -Code KODE
 # Downloads a release into %LocalAppData%\RelayDesk, verifies SHA256SUMS, pairs
 # when -Code is given, then starts the connector with the terminal menu.
 param(
@@ -49,7 +49,9 @@ try {
   if (-not $sums.ContainsKey($name)) { throw "$name is not listed in SHA256SUMS" }
   if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLower() -ne $sums[$name]) { throw "Checksum mismatch for $name" }
  }
- $help = & (Join-Path $tmp 'relaydesk.exe') connector --help 2>&1 | Out-String
+ # Help goes to stderr. Windows PowerShell 5.1 turns redirected stderr into a
+ # terminating error under 'Stop', so relax it for this call only.
+ $help = & { $ErrorActionPreference = 'Continue'; & (Join-Path $tmp 'relaydesk.exe') connector --help 2>&1 | Out-String }
  if ($help -notmatch '-terminal') { throw "Release $Version predates the terminal menu; pass -Version with a newer release" }
  $running = Get-Process -Name relaydesk -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }
  if ($running) { throw 'Stop the running RelayDesk connector (q or close its window), then rerun.' }

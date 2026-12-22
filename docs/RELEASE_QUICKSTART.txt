@@ -1,4 +1,4 @@
-RelayDesk 0.1.0 preview 2 — paket siap pakai
+RelayDesk 0.1.0 preview 3 — paket siap pakai
 
 WINDOWS x64
 Paket ZIP: ekstrak seluruh folder. Buka dist/relaydesk.exe untuk wizard pairing.
@@ -10,10 +10,17 @@ Uninstall: jalankan script yang sama dengan -Uninstall. Pairing tetap disimpan.
 
 UBUNTU / DEBIAN amd64
 sudo apt install ./relaydesk_0.1.0_amd64.deb
-Sudah memasang preview 1 (versi paket sama, 0.1.0)? Tambahkan --reinstall.
+Sudah memasang preview 1 atau 2 (versi paket sama, 0.1.0)? Tambahkan --reinstall.
 Jalankan relaydesk sebagai user desktop, tanpa sudo.
 Pada GNOME, pastikan xdg-desktop-portal-gnome terpasang. Resume meminta consent
 berbagi satu monitor serta input keyboard/pointer.
+
+MENU TERMINAL (TANPA WINDOW)
+Linux:   relaydesk connector --terminal
+Windows: .\relaydesk.exe connector --terminal
+Mulai PAUSED. Ketik lalu Enter: r = izinkan agent, p = jeda, q = berhenti, h = bantuan.
+Takeover: menyentuh keyboard/mouse PC menjeda agent; ketik s untuk memeriksa.
+Linux butuh user di grup input atau sudo tanpa password untuk takeover.
 
 GATEWAY / PAIRING
 Jalankan gateway homelab sesuai README terlebih dahulu, lalu buat pairing code
@@ -28,8 +35,8 @@ Bandingkan dengan baris relaydesk.exe pada SHA256SUMS. Checksum tidak ditandatan
 
 BATAS PREVIEW
 EXE ini bukan installer wizard Setup.exe. GNOME/Windows asli, installer dan dua
-agent pengguna belum diuji end-to-end. Takeover otomatis GNOME tidak tersedia;
-gunakan Pause/shortcut. UAC secure desktop dan RDP disconnected tidak didukung.
+agent pengguna belum diuji end-to-end. Window GNOME tidak punya takeover otomatis;
+gunakan Pause/shortcut atau menu terminal. UAC secure desktop dan RDP disconnected tidak didukung.
 Lisensi proprietary dan notice berlaku; lihat LICENSE dan THIRD_PARTY_NOTICES.md.
 
 Panduan lengkap: https://github.com/firefuck/connector-for-agent/blob/@COMMIT@/docs/MANUAL_ACCEPTANCE.md

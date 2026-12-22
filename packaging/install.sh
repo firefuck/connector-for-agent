@@ -1,6 +1,6 @@
 #!/bin/sh
 # RelayDesk one-line installer for Linux amd64. Run as the desktop user:
-#   curl -fsSL https://raw.githubusercontent.com/firefuck/connector-for-agent/main/packaging/install.sh | sh
+#   curl -fsSL https://github.com/firefuck/connector-for-agent/releases/download/v0.1.0-preview.3/install.sh | sh
 #   curl -fsSL .../install.sh | sh -s -- --gateway http://10.20.0.10:8787 --code KODE [--persistent] [--root]
 # Downloads a release, verifies SHA256SUMS, pairs when --code is given, then
 # starts the connector with the terminal menu. Asks for sudo only when needed.

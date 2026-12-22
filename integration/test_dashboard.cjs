@@ -55,7 +55,7 @@ const { once } = require('node:events');
     await page.locator('#pair-form button').click(); await page.locator('#result-card').waitFor({state:'visible'});
     const code=await page.getByRole('textbox',{name:'Kode pairing',exact:true}).inputValue();
     const linuxCommand=await page.getByRole('textbox',{name:'Perintah Linux (1 baris)',exact:true}).inputValue();
-    assert.equal(linuxCommand, "curl -fsSL https://raw.githubusercontent.com/firefuck/connector-for-agent/main/packaging/install.sh | sh -s -- --gateway '" + origin + "' --code '" + code + "'");
+    assert.equal(linuxCommand, "curl -fsSL https://github.com/firefuck/connector-for-agent/releases/download/v0.1.0-preview.3/install.sh | sh -s -- --gateway '" + origin + "' --code '" + code + "'");
     assert.match(await page.getByRole('textbox',{name:'Perintah Windows PowerShell (1 baris)',exact:true}).inputValue(), new RegExp("install\\.ps1\\)\\)\\) -Gateway '" + origin.replace(/\./g,'\\.') + "' -Code '" + code + "'$"));
     const device=await post('/pair',{code},'');
     await post('/poll',{platform:'linux',capabilities:['desktop_x11','files']},device.token);
