@@ -22,7 +22,7 @@ const terminalMenuHelp = `Commands (type, then Enter):
   l                recent agent actions
   persist on|off   keep an agent's session until it releases or you pause/stop
   root on|off      allow system_exec_root via passwordless sudo (Linux)
-  takeover on|off  pause when someone uses this PC's keyboard or mouse (Linux)
+  takeover on|off  pause when someone uses this PC's keyboard or mouse
   consent on|off   GNOME Wayland: remember the screen-sharing approval so a
                    later r (also over SSH) needs no click at the PC
   q                stop and disconnect (autostart stays off until a manual start)

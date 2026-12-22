@@ -22,16 +22,13 @@ import (
 var inputDir = "/dev/input"
 
 const (
-	evKey  = 1
-	evRel  = 2
-	relX   = 0
-	relY   = 1
-	relHW  = 6
-	relW   = 8
-	motion = 30 // relative units within inputMotionWindow; ignores sensor jitter
+	evKey = 1
+	evRel = 2
+	relX  = 0
+	relY  = 1
+	relHW = 6
+	relW  = 8
 )
-
-const inputMotionWindow = time.Second
 
 // inputEventSize is struct input_event: a timeval (two longs), then
 // type/code (uint16) and value (int32).
@@ -191,8 +188,7 @@ func readEvdev(ctx context.Context, f *os.File, touched func()) {
 	defer stop()
 	defer f.Close()
 	buf := make([]byte, inputEventSize)
-	var moved int64
-	var since time.Time
+	var motion motionDetector
 	for {
 		if _, err := io.ReadFull(f, buf); err != nil {
 			return
@@ -207,15 +203,7 @@ func readEvdev(ctx context.Context, f *os.File, touched func()) {
 		case kind == evRel && (code == relW || code == relHW):
 			touched()
 		case kind == evRel && (code == relX || code == relY):
-			now := time.Now()
-			if now.Sub(since) > inputMotionWindow {
-				moved, since = 0, now
-			}
-			if value < 0 {
-				value = -value
-			}
-			if moved += int64(value); moved >= motion {
-				moved, since = 0, now
+			if motion.add(int64(value), time.Now()) {
 				touched()
 			}
 		}

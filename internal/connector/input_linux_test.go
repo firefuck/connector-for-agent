@@ -71,7 +71,7 @@ func TestPhysicalInputCountsPressesAndRealMotionOnly(t *testing.T) {
 	expect(true, "key press")
 	write(inputEvent(evRel, relW, -1))
 	expect(true, "wheel")
-	write(inputEvent(evRel, relX, 20), inputEvent(evRel, relY, -15))
+	write(inputEvent(evRel, relX, 12), inputEvent(evRel, relY, -10), inputEvent(evRel, relX, 9))
 	expect(true, "pointer motion")
 }
 
