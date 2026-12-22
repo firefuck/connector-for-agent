@@ -60,6 +60,7 @@ func WatchPhysicalInput(ctx context.Context, touched func()) (string, error) {
 		return "", err
 	}
 	c := exec.CommandContext(ctx, "sudo", "-n", "--", exe, "input-watch")
+	c.Env = hostexec.ChildEnv()
 	stdin, err := c.StdinPipe() // closing it ends the root watcher
 	if err != nil {
 		return "", err

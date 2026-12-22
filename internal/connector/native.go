@@ -36,6 +36,10 @@ func StartNativeHelper(ctx context.Context, action func(string)) (*NativeHelper,
 	return startNativeHelper(ctx, action, nil, nil)
 }
 
+// helperEnv adds explicit helper settings to the filtered environment; the
+// operator's exported RELAYDESK_* secrets never reach the helper.
+func helperEnv(extra []string) []string { return append(hostexec.ChildEnv(), extra...) }
+
 // startNativeHelper passes notices (plain status text) to notice and extra
 // arguments and environment to the helper process.
 func startNativeHelper(ctx context.Context, action func(string), notice func(string), env []string, args ...string) (*NativeHelper, error) {
@@ -43,7 +47,7 @@ func startNativeHelper(ctx context.Context, action func(string), notice func(str
 	if err != nil {
 		return nil, err
 	}
-	cmd.Env = hostexec.ChildEnv()
+	cmd.Env = helperEnv(env)
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -54,9 +58,6 @@ func startNativeHelper(ctx context.Context, action func(string), notice func(str
 		return nil, err
 	}
 	cmd.Stderr = os.Stderr
-	if env != nil {
-		cmd.Env = append(os.Environ(), env...)
-	}
 	if err = cmd.Start(); err != nil {
 		input.Close()
 		output.Close()

@@ -253,6 +253,9 @@ di Ubuntu desktop asli maupun console Windows.**
 
 ## Publikasi paket
 
+`v0.1.0-preview.3` sudah disiapkan dan diuji dari mirror lokal, tetapi belum terbit
+per 22 Desember 2026; perintah 1 baris baru berfungsi setelah release itu terbit.
+
 [Prerelease v0.1.0-preview.2](https://github.com/firefuck/connector-for-agent/releases/tag/v0.1.0-preview.2)
 diterbitkan pemilik pada 12 November 2026 lewat upload manual; Actions masih
 terblokir billing. Paket dibangun dari `e7ab765b2bfc3cff5480cf086a7bf0680e297233`

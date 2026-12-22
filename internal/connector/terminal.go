@@ -78,7 +78,7 @@ func (m *terminalMenu) intro() {
 	m.print("%s%sStarted PAUSED. Type r and Enter to allow agents.\n", terminalMenuHelp, m.describeSettings())
 }
 func (m *terminalMenu) notice(text string) {
-	m.print("[%s] %s\n", time.Now().Format("15:04:05"), text)
+	m.print("[%s] %s\n", time.Now().Format("15:04:05"), printable(text))
 }
 func (m *terminalMenu) markResumed() {
 	m.mu.Lock()

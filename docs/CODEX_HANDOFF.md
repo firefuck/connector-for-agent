@@ -64,6 +64,9 @@ installer belum dijalankan. Tidak boleh menyebut artifact sudah signed.
 
 ## Verifikasi dan pekerjaan berikutnya
 
+`v0.1.0-preview.3` disiapkan tetapi belum terbit per 22 Desember 2026; lihat
+`docs/RELEASE_PUBLISHING.md`.
+
 Prerelease `v0.1.0-preview.2` (release ID 443154532, source e7ab765) terbit
 12 November 2026 lewat upload manual pemilik: 10 aset terverifikasi lewat
 unduhan publik. Ada tiga aset tambahan yang boleh dihapus; lihat
